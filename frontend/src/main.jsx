@@ -6,6 +6,7 @@ import { UserContextProvider } from "./context/UserContext.jsx";
 import { PostContextProvider } from "./context/PostContext.jsx";
 import { ChatContextProvider } from "./context/ChatContext.jsx";
 import { SocketContextProvider } from "./context/SocketContext.jsx";
+import { NotificationContextProvider } from "./context/NotificationContext.jsx";
 import axios from "axios"; // 1. Axios import kiya
 
 // 2. Yeh line automatic check karegi ki aap local chala rahe ho ya deployed web par.
@@ -19,7 +20,9 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <PostContextProvider>
         <ChatContextProvider>
           <SocketContextProvider>
-            <App />
+            <NotificationContextProvider>
+              <App />
+            </NotificationContextProvider>
           </SocketContextProvider>
         </ChatContextProvider>
       </PostContextProvider>

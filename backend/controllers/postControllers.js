@@ -2,6 +2,7 @@ import { Post } from "../models/postModel.js";
 import TryCatch from "../utils/Trycatch.js";
 import getDataUrl from "../utils/urlGenrator.js";
 import cloudinary from "cloudinary";
+import { notify, removeNotifications } from "../utils/notify.js";
 
 export const newPost = TryCatch(async (req, res) => {
   const { caption } = req.body;
@@ -69,6 +70,7 @@ export const deletePost = TryCatch(async (req, res) => {
   });
 
   await post.deleteOne();
+  await removeNotifications({ post: post._id });
 
   res.json({
     message: "Post Deleted",
@@ -120,12 +122,19 @@ export const likeUnlikePost = TryCatch(async (req, res) => {
   // $pull / $addToSet atomic hain: parallel requests me likes lost ya duplicate nahi honge
   if (post.likes.some((id) => id.equals(req.user._id))) {
     await Post.updateOne({ _id: post._id }, { $pull: { likes: req.user._id } });
+    await removeNotifications({ post: post._id, sender: req.user._id, type: "like" });
 
     res.json({
       message: "Post Unlike",
     });
   } else {
     await Post.updateOne({ _id: post._id }, { $addToSet: { likes: req.user._id } });
+    await notify({
+      recipient: post.owner,
+      sender: req.user._id,
+      type: "like",
+      post: post._id,
+    });
 
     res.json({
       message: "Post liked",
@@ -154,6 +163,14 @@ export const commentonPost = TryCatch(async (req, res) => {
   });
 
   await post.save();
+  await notify({
+    recipient: post.owner,
+    sender: req.user._id,
+    type: "comment",
+    post: post._id,
+    commentId: post.comments[post.comments.length - 1]._id,
+    text: comment,
+  });
 
   res.json({
     message: "Comment Added",
@@ -192,6 +209,7 @@ export const deleteComment = TryCatch(async (req, res) => {
     post.comments.splice(commentIndex, 1);
 
     await post.save();
+    await removeNotifications({ commentId: comment._id });
 
     return res.json({
       message: "Comment deleted",

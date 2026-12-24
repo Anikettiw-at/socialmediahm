@@ -3,6 +3,7 @@ import { ChatData } from "../../context/ChatContext";
 import toast from "react-hot-toast";
 import axios from "axios";
 import { IoSend } from "react-icons/io5";
+import { groupUrl, senderId } from "../../utils/chat";
 
 const MessageInput = ({ setMessages, selectedChat }) => {
   const [textMsg, setTextMsg] = useState("");
@@ -13,27 +14,26 @@ const MessageInput = ({ setMessages, selectedChat }) => {
     if (!textMsg.trim()) return;
 
     try {
-      const { data } = await axios.post("/api/messages", {
-        message: textMsg,
-        recieverId: selectedChat.users[0]._id,
-      });
+      const { data } = await (selectedChat.isGroup
+        ? axios.post(groupUrl(selectedChat), { message: textMsg })
+        : axios.post("/api/messages", {
+            message: textMsg,
+            recieverId: selectedChat.users[0]._id,
+          }));
 
       setMessages((message) => [...message, data]);
       setTextMsg("");
       setChats((prev) => {
-        const updatedChat = prev.map((chat) => {
-          if (chat._id === selectedChat._id) {
-            return {
-              ...chat,
-              latestMessage: {
-                text: textMsg,
-                sender: data.sender,
-              },
-            };
-          }
-          return chat;
-        });
-        return updatedChat;
+        const current = prev.find((chat) => chat._id === selectedChat._id);
+        if (!current) return prev;
+        // Sabse naya message wali chat upar aati hai
+        return [
+          {
+            ...current,
+            latestMessage: { text: data.text, sender: senderId(data.sender) },
+          },
+          ...prev.filter((chat) => chat !== current),
+        ];
       });
     } catch (error) {
       console.log(error);

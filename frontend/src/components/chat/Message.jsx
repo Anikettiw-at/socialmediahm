@@ -1,9 +1,12 @@
 import React from "react";
 import { format } from "date-fns";
 
-const Message = ({ ownMessage, message, time }) => {
+const Message = ({ ownMessage, message, time, senderName }) => {
   return (
     <div className={`flex flex-col w-full ${ownMessage ? "items-end" : "items-start"}`}>
+      {senderName && (
+        <span className="mb-1 px-1 text-xs font-semibold text-slate-500">{senderName}</span>
+      )}
       <span
         className={`max-w-[78%] px-4 py-2.5 text-[15px] leading-snug break-words whitespace-pre-wrap ${
           ownMessage

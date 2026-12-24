@@ -1,7 +1,20 @@
 import { Chat } from "../models/ChatModel.js";
 import { Messages } from "../models/Messages.js";
 import { io } from "../socket/socket.js";
+import { formatChat } from "../utils/formatChat.js";
 import TryCatch from "../utils/Trycatch.js";
+
+// Group me bhi dono log ho sakte hain, isliye one-to-one chat dhundte waqt groups ko chhodo
+const directChat = (a, b) => ({ users: { $all: [a, b] }, isGroup: { $ne: true } });
+
+export const getMyChats = TryCatch(async (req, res) => {
+  const chats = await Chat.find({ users: req.user._id })
+    .sort({ updatedAt: -1 })
+    .populate("users", "name profilePic")
+    .lean();
+
+  res.json(chats.map((chat) => formatChat(chat, req.user._id)));
+});
 
 export const sendMessage = TryCatch(async (req, res) => {
   const { recieverId, message } = req.body;
@@ -23,9 +36,7 @@ export const sendMessage = TryCatch(async (req, res) => {
       message: "You can't message yourself",
     });
 
-  let chat = await Chat.findOne({
-    users: { $all: [senderId, recieverId] },
-  });
+  let chat = await Chat.findOne(directChat(senderId, recieverId));
 
   if (!chat) {
     chat = new Chat({
@@ -64,9 +75,7 @@ export const getAllMessages = TryCatch(async (req, res) => {
   const { id } = req.params;
   const userId = req.user._id;
 
-  const chat = await Chat.findOne({
-    users: { $all: [userId, id] },
-  });
+  const chat = await Chat.findOne(directChat(userId, id));
 
   if (!chat)
     return res.status(404).json({

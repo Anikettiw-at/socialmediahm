@@ -6,14 +6,18 @@ import Message from "./Message";
 import MessageInput from "./MessageInput";
 import { SocketData } from "../../context/SocketContext";
 import { Link } from "react-router-dom";
-import { IoArrowBack } from "react-icons/io5";
+import { IoArrowBack, IoInformationCircleOutline } from "react-icons/io5";
+import GroupAvatar from "./GroupAvatar";
+import GroupInfoModal from "./GroupInfoModal";
+import { groupUrl, senderId } from "../../utils/chat";
 
-const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
+const MessageContainer = ({ selectedChat, isOnline, onlineCount, onBack }) => {
   const [messages, setMessages] = useState([]);
   const { user } = UserData();
   const [loading, setLoading] = useState(false);
   const { socket } = SocketData();
   const messageContainerRef = useRef(null);
+  const [showInfo, setShowInfo] = useState(false);
 
   useEffect(() => {
     if (!socket) return;
@@ -30,24 +34,32 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
     return () => socket.off("newMessage", handleNewMessage);
   }, [socket, selectedChat?._id]);
 
-  async function fetchMessages() {
-    if (!selectedChat?.users?.[0]?._id) return;
-    setLoading(true);
-    try {
-      const { data } = await axios.get(
-        "/api/messages/" + selectedChat.users[0]._id
-      );
-      setMessages(data);
-      setLoading(false);
-    } catch (error) {
-      console.log(error);
-      setLoading(false);
-    }
-  }
+  const isGroup = selectedChat?.isGroup;
+  const messagesUrl = !selectedChat
+    ? null
+    : isGroup
+    ? groupUrl(selectedChat)
+    : `/api/messages/${selectedChat.users[0]?._id}`;
 
   useEffect(() => {
-    fetchMessages();
-  }, [selectedChat?._id]);
+    if (!messagesUrl) return;
+
+    // Jaldi chat badlo toh pichli chat ka late response nayi chat me na dikhe
+    let active = true;
+    setMessages([]);
+    setShowInfo(false);
+    setLoading(true);
+
+    axios
+      .get(messagesUrl)
+      .then(({ data }) => active && setMessages(data))
+      .catch((error) => console.log(error))
+      .finally(() => active && setLoading(false));
+
+    return () => {
+      active = false;
+    };
+  }, [messagesUrl]);
 
   useEffect(() => {
     if (messageContainerRef.current) {
@@ -69,6 +81,25 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
         >
           <IoArrowBack className="w-5 h-5" />
         </button>
+        {isGroup ? (
+          <button
+            onClick={() => setShowInfo(true)}
+            aria-label="Group info"
+            className="flex items-center gap-3 min-w-0 flex-1 text-left group"
+          >
+            <GroupAvatar className="w-10 h-10" />
+            <span className="flex flex-col min-w-0 flex-1">
+              <span className="text-sm font-bold text-slate-900 truncate group-hover:text-brand-600 transition-colors">
+                {selectedChat.name}
+              </span>
+              <span className="text-xs font-medium text-slate-400">
+                {selectedChat.users.length + 1} members
+                {onlineCount > 0 && `, ${onlineCount} online`}
+              </span>
+            </span>
+            <IoInformationCircleOutline className="w-6 h-6 text-slate-400 shrink-0" />
+          </button>
+        ) : (
         <Link to={`/user/${selectedChat.users[0]?._id}`} className="flex items-center gap-3 min-w-0 group">
           <div className="relative shrink-0">
             <img
@@ -89,7 +120,9 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
             </span>
           </div>
         </Link>
+        )}
       </div>
+      {showInfo && <GroupInfoModal chat={selectedChat} onClose={() => setShowInfo(false)} />}
 
       {/* Messages Stream Wrapper */}
       <div className="flex-1 relative flex flex-col bg-slate-50 min-h-0">
@@ -103,14 +136,21 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
             className="scroll-thin flex-1 flex flex-col gap-2 p-4 overflow-y-auto"
           >
             {messages && messages.length > 0 ? (
-              messages.map((e) => (
-                <Message
-                  key={e._id}
-                  message={e.text}
-                  time={e.createdAt}
-                  ownMessage={e.sender === user?._id}
-                />
-              ))
+              messages.map((e, i) => {
+                const sender = senderId(e.sender);
+                const ownMessage = sender === user?._id;
+                // Ek hi insaan ke lagataar messages me naam sirf pehle pe
+                const firstInRow = i === 0 || senderId(messages[i - 1].sender) !== sender;
+                return (
+                  <Message
+                    key={e._id}
+                    message={e.text}
+                    time={e.createdAt}
+                    ownMessage={ownMessage}
+                    senderName={isGroup && !ownMessage && firstInRow ? e.sender?.name : null}
+                  />
+                );
+              })
             ) : (
               <div className="my-auto text-center py-8">
                 <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">No Messages Yet</p>

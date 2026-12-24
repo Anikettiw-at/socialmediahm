@@ -12,6 +12,7 @@ import { Loading } from "./components/Loading";
 import UserAccount from "./pages/UserAccount";
 import Search from "./pages/Search";
 import ChatPage from "./pages/ChatPage";
+import Notifications from "./pages/Notifications";
 
 const App = () => {
   const { loading, isAuth, user } = UserData();
@@ -51,6 +52,10 @@ const App = () => {
             <Route
               path="/chat"
               element={isAuth ? <ChatPage user={user} /> : <Login />}
+            />
+            <Route
+              path="/notifications"
+              element={isAuth ? <Notifications /> : <Login />}
             />
             <Route path="*" element={<NotFound />} />
           </Routes>

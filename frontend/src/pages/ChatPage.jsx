@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ChatData } from "../context/ChatContext";
 import axios from "axios";
-import { IoSearchOutline, IoClose, IoCreateOutline, IoChatbubblesOutline } from "react-icons/io5";
+import { IoSearchOutline, IoClose, IoCreateOutline, IoChatbubblesOutline, IoPeopleOutline } from "react-icons/io5";
 import Chat from "../components/chat/Chat";
 import MessageContainer from "../components/chat/MessageContainer";
+import NewGroupModal from "../components/chat/NewGroupModal";
 import { SocketData } from "../context/SocketContext";
+import { findDirectChat, senderId } from "../utils/chat";
 
 const ChatPage = ({ user }) => {
   const { createChat, selectedChat, setSelectedChat, chats, setChats } =
@@ -14,6 +16,7 @@ const ChatPage = ({ user }) => {
   const [users, setUsers] = useState([]);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState(false);
+  const [showNewGroup, setShowNewGroup] = useState(false);
   const location = useLocation();
 
   // Socket handler me hamesha latest chats dikhe (stale closure se bachne ke liye)
@@ -47,7 +50,7 @@ const ChatPage = ({ user }) => {
   }, [query, search]);
 
   async function createNewChat(id) {
-    const existing = chats.find((c) => c.users?.[0]?._id === id);
+    const existing = findDirectChat(chats, id);
     if (existing) {
       setSelectedChat(existing);
       setSearch(false);
@@ -56,7 +59,7 @@ const ChatPage = ({ user }) => {
     await createChat(id);
     setSearch(false);
     const data = await getAllChats();
-    const created = data.find((c) => c.users?.[0]?._id === id);
+    const created = findDirectChat(data, id);
     if (created) setSelectedChat(created);
   }
 
@@ -64,9 +67,13 @@ const ChatPage = ({ user }) => {
     (async () => {
       const data = await getAllChats();
       // Opened from a profile's "Message" button
+      // Opened from a "added you to the group" notification
+      const group = data.find((c) => c._id === location.state?.chatId);
+      if (group) setSelectedChat(group);
+
       const targetId = location.state?.userId;
       if (!targetId) return;
-      const existing = data.find((c) => c.users?.[0]?._id === targetId);
+      const existing = findDirectChat(data, targetId);
       if (existing) setSelectedChat(existing);
       else await createNewChat(targetId);
     })();
@@ -84,21 +91,52 @@ const ChatPage = ({ user }) => {
         getAllChats();
         return;
       }
-      setChats((prev) =>
-        prev.map((chat) =>
-          chat._id === message.chatId
-            ? { ...chat, latestMessage: { text: message.text, sender: message.sender } }
-            : chat
-        )
+      setChats((prev) => {
+        const current = prev.find((chat) => chat._id === message.chatId);
+        if (!current) return prev;
+        // Sabse naya message wali chat upar aati hai
+        return [
+          {
+            ...current,
+            latestMessage: { text: message.text, sender: senderId(message.sender) },
+          },
+          ...prev.filter((chat) => chat !== current),
+        ];
+      });
+    };
+
+    // Group bana, naam badla ya members badle. Khuli chat bhi refresh karo;
+    // agar hume group se hata diya gaya hai toh use band kar do
+    const handleChatUpdated = async (chatId) => {
+      const data = await getAllChats();
+      setSelectedChat((prev) =>
+        prev?._id === chatId ? data.find((c) => c._id === chatId) || null : prev
       );
     };
 
     socket.on("newMessage", handleNewMessage);
-    return () => socket.off("newMessage", handleNewMessage);
+    socket.on("chatUpdated", handleChatUpdated);
+    return () => {
+      socket.off("newMessage", handleNewMessage);
+      socket.off("chatUpdated", handleChatUpdated);
+    };
   }, [socket]);
+
+  const onlineCount = (chat) =>
+    chat.users.filter((u) => onlineUsers.includes(u._id)).length;
 
   return (
     <div className="md:p-4 lg:p-6">
+      {showNewGroup && (
+        <NewGroupModal
+          onClose={() => setShowNewGroup(false)}
+          onCreated={(group) => {
+            setShowNewGroup(false);
+            setChats((prev) => [group, ...prev.filter((c) => c._id !== group._id)]);
+            setSelectedChat(group);
+          }}
+        />
+      )}
       <div className="card rounded-none md:rounded-2xl border-x-0 md:border-x overflow-hidden flex h-[calc(100dvh-8.5rem)] md:h-[calc(100dvh-2rem)] lg:h-[calc(100dvh-3rem)] max-w-5xl mx-auto">
         {/* CONVERSATIONS LIST */}
         <aside
@@ -109,6 +147,15 @@ const ChatPage = ({ user }) => {
           <div className="px-4 pt-4 pb-3 border-b border-slate-100">
             <div className="flex items-center justify-between mb-3">
               <h1 className="text-xl font-extrabold text-slate-900">Messages</h1>
+              <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowNewGroup(true)}
+                aria-label="New group"
+                title="New group"
+                className="w-9 h-9 rounded-full bg-brand-50 text-brand-600 hover:bg-brand-100 flex items-center justify-center transition-colors"
+              >
+                <IoPeopleOutline className="w-5 h-5" />
+              </button>
               <button
                 onClick={() => {
                   setSearch(!search);
@@ -119,6 +166,7 @@ const ChatPage = ({ user }) => {
               >
                 {search ? <IoClose className="w-5 h-5" /> : <IoCreateOutline className="w-5 h-5" />}
               </button>
+              </div>
             </div>
             {search && (
               <div className="relative animate-fadeIn">
@@ -158,7 +206,7 @@ const ChatPage = ({ user }) => {
                   chat={e}
                   setSelectedChat={setSelectedChat}
                   isSelected={selectedChat?._id === e._id}
-                  isOnline={onlineUsers.includes(e.users[0]?._id)}
+                  isOnline={!e.isGroup && onlineCount(e) > 0}
                 />
               ))
             ) : (
@@ -183,8 +231,8 @@ const ChatPage = ({ user }) => {
           ) : (
             <MessageContainer
               selectedChat={selectedChat}
-              setChats={setChats}
-              isOnline={onlineUsers.includes(selectedChat.users[0]?._id)}
+              isOnline={!selectedChat.isGroup && onlineCount(selectedChat) > 0}
+              onlineCount={onlineCount(selectedChat)}
               onBack={() => setSelectedChat(null)}
             />
           )}
