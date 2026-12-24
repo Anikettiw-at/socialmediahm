@@ -48,6 +48,12 @@ io.on("connection", (socket) => {
 
   io.emit("getOnlineUser", getOnlineUsers());
 
+  // Typing sirf saamne wale user ko jata hai; "from" server lagata hai taaki koi fake na kar sake
+  socket.on("typing", (data) => {
+    if (typeof data?.to !== "string") return;
+    socket.to(data.to).emit("typing", { from: userId, isTyping: Boolean(data.isTyping) });
+  });
+
   socket.on("disconnect", () => {
     console.log("User disconnected");
     const sockets = userSockets.get(userId);

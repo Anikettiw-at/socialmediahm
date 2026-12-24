@@ -11,4 +11,6 @@ const chatSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+chatSchema.index({ users: 1, updatedAt: -1 });
+
 export const Chat = mongoose.model("Chat", chatSchema);

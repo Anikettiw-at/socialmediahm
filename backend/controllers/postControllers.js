@@ -2,6 +2,16 @@ import { Post } from "../models/postModel.js";
 import TryCatch from "../utils/Trycatch.js";
 import getDataUrl from "../utils/urlGenrator.js";
 import cloudinary from "cloudinary";
+import mongoose from "mongoose";
+import { Notification } from "../models/Notification.js";
+import { notify, removeNotification } from "../utils/notify.js";
+import { paginate } from "../utils/paginate.js";
+
+// Sirf naam aur photo: feed me dusre users ka email bhejna privacy leak hai
+const postPopulate = [
+  { path: "owner", select: "name profilePic" },
+  { path: "comments.user", select: "name profilePic" },
+];
 
 export const newPost = TryCatch(async (req, res) => {
   const { caption } = req.body;
@@ -44,6 +54,8 @@ export const newPost = TryCatch(async (req, res) => {
     type,
   });
 
+  await post.populate(postPopulate);
+
   res.status(201).json({
     message: "Post created",
     post,
@@ -69,28 +81,42 @@ export const deletePost = TryCatch(async (req, res) => {
   });
 
   await post.deleteOne();
+  await Notification.deleteMany({ post: post._id });
 
   res.json({
     message: "Post Deleted",
   });
 });
 
+export const getFeed = TryCatch(async (req, res) => {
+  const type = req.query.type === "reel" ? "reel" : "post";
+  const { items, nextCursor } = await paginate(Post, { type }, req.query, postPopulate);
+
+  res.json({ posts: items, nextCursor });
+});
+
+export const getUserPosts = TryCatch(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id))
+    return res.status(400).json({
+      message: "Invalid id",
+    });
+
+  const all = await Post.find({ owner: req.params.id }).sort({ _id: -1 }).populate(postPopulate);
+
+  res.json({
+    posts: all.filter((post) => post.type === "post"),
+    reels: all.filter((post) => post.type === "reel"),
+  });
+});
+
 export const getAllPosts = TryCatch(async (req, res) => {
   const posts = await Post.find({ type: "post" })
     .sort({ createdAt: -1 })
-    .populate("owner", "-password")
-    .populate({
-      path: "comments.user",
-      select: "-password",
-    });
+    .populate(postPopulate);
 
   const reels = await Post.find({ type: "reel" })
     .sort({ createdAt: -1 })
-    .populate("owner", "-password")
-    .populate({
-      path: "comments.user",
-      select: "-password",
-    });
+    .populate(postPopulate);
 
   res.json({ posts, reels });
 });
@@ -121,42 +147,52 @@ export const likeUnlikePost = TryCatch(async (req, res) => {
   if (post.likes.some((id) => id.equals(req.user._id))) {
     await Post.updateOne({ _id: post._id }, { $pull: { likes: req.user._id } });
 
+    await removeNotification({
+      recipient: post.owner,
+      sender: req.user._id,
+      type: "like",
+      post: post._id,
+    });
+
     res.json({
       message: "Post Unlike",
+      liked: false,
     });
   } else {
     await Post.updateOne({ _id: post._id }, { $addToSet: { likes: req.user._id } });
 
+    await notify({ recipient: post.owner, sender: req.user._id, type: "like", post: post._id });
+
     res.json({
       message: "Post liked",
+      liked: true,
     });
   }
 });
 
 export const commentonPost = TryCatch(async (req, res) => {
-  const post = await Post.findById(req.params.id);
+  // $push atomic hai: do log ek saath comment karein toh dono save honge
+  const post = await Post.findByIdAndUpdate(
+    req.params.id,
+    { $push: { comments: { user: req.user._id, name: req.user.name, comment: req.body.comment } } },
+    { new: true }
+  ).populate(postPopulate);
 
   if (!post)
     return res.status(404).json({
       message: "No Post with this id",
     });
 
-  const comment = typeof req.body.comment === "string" ? req.body.comment.trim() : "";
-  if (!comment)
-    return res.status(400).json({
-      message: "Comment cannot be empty",
-    });
-
-  post.comments.push({
-    user: req.user._id,
-    name: req.user.name,
-    comment,
+  await notify({
+    recipient: post.owner?._id,
+    sender: req.user._id,
+    type: "comment",
+    post: post._id,
   });
-
-  await post.save();
 
   res.json({
     message: "Comment Added",
+    comments: post.comments,
   });
 });
 
@@ -189,9 +225,7 @@ export const deleteComment = TryCatch(async (req, res) => {
     post.owner.toString() === req.user._id.toString() ||
     comment.user.toString() === req.user._id.toString()
   ) {
-    post.comments.splice(commentIndex, 1);
-
-    await post.save();
+    await Post.updateOne({ _id: post._id }, { $pull: { comments: { _id: comment._id } } });
 
     return res.json({
       message: "Comment deleted",

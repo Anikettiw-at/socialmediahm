@@ -48,4 +48,7 @@ const postSchema = new mongoose.Schema({
   ],
 });
 
+postSchema.index({ type: 1, _id: -1 });
+postSchema.index({ owner: 1, _id: -1 });
+
 export const Post = mongoose.model("Post", postSchema);

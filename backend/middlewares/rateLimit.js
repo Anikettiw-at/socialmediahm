@@ -3,6 +3,13 @@
 const rateLimit = ({ windowMs, max }) => {
   const hits = new Map(); // key -> { count, resetAt }
 
+  // Expired entries hatao, warna har naye IP ke saath Map badhta hi jayega.
+  // unref: ye timer akela process ko zinda na rakhe
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of hits) if (entry.resetAt <= now) hits.delete(key);
+  }, windowMs).unref();
+
   return (req, res, next) => {
     const key = req.user?._id?.toString() || req.ip;
     const now = Date.now();
@@ -14,8 +21,9 @@ const rateLimit = ({ windowMs, max }) => {
     }
 
     if (entry.count >= max) {
+      const message = "Too many requests, try again later";
       res.set("Retry-After", Math.ceil((entry.resetAt - now) / 1000));
-      return res.status(429).json({ error: "Too many requests, try again later" });
+      return res.status(429).json({ message, error: message });
     }
 
     entry.count++;

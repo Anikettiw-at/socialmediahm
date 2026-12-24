@@ -1,3 +1,5 @@
+import { HttpError } from "../middlewares/errorHandler.js";
+
 // Sirf in frontends ko cookies ke saath API aur socket use karne ki permission hai.
 // Naya domain add karna ho toh CLIENT_URL env me comma-separated daal do.
 const defaultOrigins = [
@@ -18,5 +20,5 @@ const getAllowedOrigins = () => [
 export const corsOrigin = (origin, callback) => {
   // origin undefined hota hai same-origin, curl/Postman aur server-to-server requests me
   if (!origin || getAllowedOrigins().includes(origin)) return callback(null, true);
-  callback(new Error("Not allowed by CORS"));
+  callback(new HttpError(403, "Not allowed by CORS"));
 };
