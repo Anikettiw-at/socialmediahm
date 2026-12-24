@@ -83,6 +83,9 @@ Create an account (any email works) and start posting, following and chatting.
 | ❤️ | **Likes & comments** | Like or unlike posts (or double-tap the photo), see who liked them, add and delete comments |
 | 👥 | **Follow system** | Follow or unfollow users and view follower and following lists |
 | 💬 | **Real-time chat** | One-to-one messaging over Socket.io with timestamps and live online status |
+| 👀 | **Typing & read receipts** | Live "Typing…" indicator, "Seen" status and unread message counts |
+| 🔔 | **Notifications** | Real-time alerts for likes, comments and follows, with an unread badge |
+| ♾️ | **Infinite scroll** | Cursor-paginated feed that loads more posts as you scroll |
 | 🟢 | **Online presence** | Green dot on avatars of users who are currently online |
 | ✨ | **AI caption generator** | Enter a topic and Google Gemini writes a ready-to-post caption (rate-limited to 5 per minute per user) |
 | 🔎 | **Discover people** | Search users by name and get "Suggested for you" recommendations |
@@ -105,16 +108,18 @@ Mern-Social-master/
 ├── backend/
 │   ├── controllers/     # auth, user, post and message logic
 │   ├── database/        # MongoDB connection
-│   ├── middlewares/     # isAuth (JWT), multer uploads, rate limiter
-│   ├── models/          # User, Post, Chat, Messages
-│   ├── routes/          # /api/auth, /api/user, /api/post, /api/messages, /api/ai
+│   ├── middlewares/     # isAuth (JWT), validation, uploads, rate limiter, error handler
+│   ├── models/          # User, Post, Chat, Messages, Notification
+│   ├── routes/          # /api/auth, /api/user, /api/post, /api/messages, /api/notifications, /api/ai
 │   ├── socket/          # Socket.io server and online-users map
-│   ├── utils/           # token generation, CORS whitelist, helpers
-│   └── index.js         # Express app entry point
+│   ├── tests/           # API and socket integration tests
+│   ├── utils/           # tokens, CORS whitelist, pagination, notifications
+│   ├── app.js           # Express app: middlewares and routes
+│   └── index.js         # Entry point: config, server and database
 ├── frontend/
 │   └── src/
 │       ├── components/  # PostCard, AddPost, NavigationBar, modals, chat UI
-│       ├── context/     # User, Post, Chat and Socket React contexts
+│       ├── context/     # User, Post, Chat, Socket and Notification contexts
 │       └── pages/       # Home, Reels, Search, Chat, Account, UserAccount, Login, Register
 ├── vercel.json
 └── package.json
@@ -186,6 +191,24 @@ Then open http://localhost:5173.
 npm run build
 ```
 
+## 🧪 Tests
+
+```bash
+npm test
+```
+
+Integration tests cover auth, posts, notifications and real-time chat. They use Node's built-in test runner with an in-memory MongoDB and a mocked Cloudinary, so no `.env` or real database is needed. Requires Node.js 22 or later. The first run downloads a MongoDB binary.
+
+GitHub Actions runs the tests, the linter and the frontend build on every pull request and on every push to `main`.
+
+## 🧠 Design decisions
+
+- **Cursor pagination instead of `skip`:** the feed asks for posts older than the last `_id`, so later pages stay fast and new posts never cause duplicates.
+- **Optimistic likes:** the UI updates immediately and rolls back if the request fails.
+- **Atomic updates:** likes, follows and comments use `$addToSet`, `$pull` and `$push`, so simultaneous requests do not overwrite each other.
+- **Unread counts in one aggregation:** this avoids running one query per conversation.
+- **Known limit:** rate limits and the online-user list live in memory, so running several server instances would need Redis and the Socket.io Redis adapter.
+
 ## 📡 API overview
 
 | Method | Endpoint | Description |
@@ -201,13 +224,18 @@ npm run build
 | POST | `/api/user/follow/:id` | Follow or unfollow |
 | GET | `/api/user/followdata/:id` | Followers and followings |
 | POST | `/api/post/new?type=post\|reel` | Create a post or reel |
-| GET | `/api/post/all` | All posts and reels |
+| GET | `/api/post/feed?type=post\|reel&cursor=&limit=` | Paginated feed |
+| GET | `/api/post/user/:id` | Posts and reels of one user |
 | GET | `/api/post/:id` | Users who liked a post |
 | PUT / DELETE | `/api/post/:id` | Edit caption or delete post |
 | POST | `/api/post/like/:id` | Like or unlike |
 | POST / DELETE | `/api/post/comment/:id` | Add or delete a comment |
 | GET | `/api/messages/chats` | Your conversations |
 | GET / POST | `/api/messages/:id`, `/api/messages` | Read or send messages |
+| PUT | `/api/messages/seen/:id` | Mark a user's messages as seen |
+| GET | `/api/notifications?cursor=&limit=` | Notifications and unread count |
+| PUT | `/api/notifications/read` | Mark all notifications as read |
+| GET | `/api/health` | Server and database health |
 | POST | `/api/ai/generate-post` | Generate a caption with Gemini |
 
 ## 🔒 Security
@@ -215,7 +243,11 @@ npm run build
 - CORS whitelist for the API and the Socket.io connection
 - Socket connections are authenticated
 - HTTP-only JWT cookies
-- Rate limiting on the AI endpoint
+- Rate limiting on login, registration and the AI endpoint
+- Request validation with Zod, which also blocks NoSQL operator injection
+- Upload type and size limits
+- Security headers with Helmet
+- Internal error details are never sent to the client
 - Regex-escaped user search to prevent ReDoS
 - Atomic MongoDB updates for likes and follows
 
