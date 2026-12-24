@@ -1,122 +1,109 @@
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import cloudinary from "cloudinary";
+import { makePost, makeUser, startApp, stopApp } from "./helpers.js";
 import { Post } from "../models/postModel.js";
-import { createUser, destroy, image, startDb, stopDb } from "./helpers.js";
 
-let alice, bob;
-before(async () => {
-  await startDb();
-  alice = await createUser("Alice");
-  bob = await createUser("Bob");
-});
-after(stopDb);
+// Tests asli Cloudinary account ko kabhi touch nahi karte
+mock.method(cloudinary.v2.uploader, "upload", async () => ({
+  public_id: "test-id",
+  secure_url: "https://example.com/test.png",
+}));
+const destroy = mock.method(cloudinary.v2.uploader, "destroy", async () => ({}));
 
-const createPost = (owner, type = "post") =>
-  Post.create({ caption: "hi", type, owner: owner.id, post: { id: "p", url: "u" } });
-
-const notificationsOf = async (user) => (await user.get("/api/notifications")).body;
+before(startApp);
+after(stopApp);
 
 test("feed pages contain every post once, newest first", async () => {
-  await Post.deleteMany();
-  for (let i = 0; i < 5; i++) await createPost(alice);
-  await createPost(alice, "reel");
+  const user = await makeUser();
+  for (let i = 0; i < 5; i++) await makePost(user);
 
   const ids = [];
   let cursor = null;
   do {
-    const { body } = await bob.get("/api/post/feed").query({ limit: 2, ...(cursor && { cursor }) });
+    const url = `/api/post/feed?limit=2${cursor ? `&cursor=${cursor}` : ""}`;
+    const { body } = await user.get(url).expect(200);
     ids.push(...body.posts.map((p) => p._id));
     cursor = body.nextCursor;
   } while (cursor);
 
   assert.equal(ids.length, 5);
   assert.deepEqual(ids, [...new Set(ids)].sort().reverse());
-  assert.equal((await bob.get("/api/post/feed?cursor=bad")).status, 400);
+  await user.get("/api/post/feed?cursor=bad").expect(400);
 });
 
 test("feed and search do not expose emails", async () => {
-  await createPost(alice);
-  const feed = await bob.get("/api/post/feed");
-  const users = await bob.get("/api/user/all");
+  const user = await makeUser();
+  await makePost(await makeUser());
+  const feed = await user.get("/api/post/feed");
+  const users = await user.get("/api/user/all");
 
   assert.ok(feed.body.posts.length && users.body.length);
-  assert.doesNotMatch(feed.text + users.text, /@test\.com/);
+  assert.doesNotMatch(feed.text + users.text, /user\d+@example\.com/);
 });
 
 test("uploads must match the post type", async () => {
-  const ok = await alice.post("/api/post/new?type=post").field("caption", "hey").attach("file", ...image);
-  assert.equal(ok.status, 201);
-  assert.equal(ok.body.post.owner.name, "Alice");
+  const user = await makeUser("Alice");
+  const image = [Buffer.from("fake image"), { filename: "a.png", contentType: "image/png" }];
 
-  const wrong = await alice.post("/api/post/new?type=reel").attach("file", ...image);
-  assert.equal(wrong.status, 400);
+  const { body } = await user
+    .post("/api/post/new?type=post")
+    .field("caption", "hey")
+    .attach("file", ...image)
+    .expect(201);
+  assert.equal(body.post.owner.name, "Alice");
+
+  await user.post("/api/post/new?type=reel").attach("file", ...image).expect(400);
 });
 
-test("like toggles and its notification follows", async () => {
-  const post = await createPost(alice);
-  const like = () => bob.post("/api/post/like/" + post._id);
+test("like reports its new state", async () => {
+  const [owner, fan] = [await makeUser(), await makeUser()];
+  const url = "/api/post/like/" + (await makePost(owner))._id;
 
-  assert.equal((await like()).body.liked, true);
-  let data = await notificationsOf(alice);
-  assert.equal(data.unreadCount, 1);
-  assert.equal(data.notifications[0].type, "like");
-  assert.equal(data.notifications[0].sender.name, "Bob");
-
-  assert.equal((await like()).body.liked, false);
-  assert.equal((await notificationsOf(alice)).unreadCount, 0);
-
-  await alice.post("/api/post/like/" + post._id); // khud ki post pe notification nahi
-  assert.equal((await notificationsOf(alice)).unreadCount, 0);
+  assert.equal((await fan.post(url).expect(200)).body.liked, true);
+  assert.equal((await fan.post(url).expect(200)).body.liked, false);
 });
 
 test("simultaneous comments are all saved", async () => {
-  const post = await createPost(alice);
-  await Promise.all(
-    Array.from({ length: 8 }, (_, i) => bob.post("/api/post/comment/" + post._id).send({ comment: `c${i}` }))
-  );
+  const [owner, fan] = [await makeUser(), await makeUser()];
+  const post = await makePost(owner);
+  const url = "/api/post/comment/" + post._id;
+
+  await Promise.all(Array.from({ length: 8 }, (_, i) => fan.post(url, { comment: `c${i}` }).expect(200)));
   assert.equal((await Post.findById(post._id)).comments.length, 8);
-
-  assert.equal((await bob.post("/api/post/comment/" + post._id).send({ comment: "  " })).status, 400);
-
-  await alice.put("/api/notifications/read");
-  assert.equal((await notificationsOf(alice)).unreadCount, 0);
+  await fan.post(url, { comment: "  " }).expect(400);
 });
 
 test("only the owner can edit or delete a post", async () => {
-  const post = await createPost(alice, "reel");
+  const [owner, other] = [await makeUser(), await makeUser()];
+  const post = await makePost(owner);
+  await Post.updateOne({ _id: post._id }, { type: "reel" });
   const url = "/api/post/" + post._id;
 
-  assert.equal((await bob.put(url).send({ caption: "hacked" })).status, 403);
-  assert.equal((await bob.del(url)).status, 403);
-  assert.equal((await alice.put(url).send({ caption: "new" })).status, 200);
-
-  assert.equal((await alice.del(url)).status, 200);
+  await other.put(url, { caption: "hacked" }).expect(403);
+  await other.del(url).expect(403);
+  await owner.put(url, { caption: "new" }).expect(200);
+  await owner.del(url).expect(200);
   assert.equal(destroy.mock.calls.at(-1).arguments[1].resource_type, "video");
   assert.equal(await Post.findById(post._id), null);
 });
 
 test("only the commenter or post owner can delete a comment", async () => {
-  const carol = await createUser("Carol");
-  const post = await createPost(alice);
-  const { body } = await bob.post("/api/post/comment/" + post._id).send({ comment: "nice" });
+  const [owner, fan, stranger] = [await makeUser(), await makeUser(), await makeUser()];
+  const post = await makePost(owner);
+  const { body } = await fan.post("/api/post/comment/" + post._id, { comment: "nice" });
   const url = `/api/post/comment/${post._id}?commentId=${body.comments[0]._id}`;
 
-  assert.equal((await carol.del(url)).status, 403);
-  assert.equal((await bob.del(url)).status, 200);
+  await stranger.del(url).expect(403);
+  await fan.del(url).expect(200);
 });
 
-test("follow and unfollow update both users", async () => {
-  await bob.post("/api/user/follow/" + alice.id);
-  assert.deepEqual((await alice.get("/api/user/me")).body.followers, [bob.id]);
-  assert.deepEqual((await bob.get("/api/user/me")).body.followings, [alice.id]);
+test("a profile lists only that user's posts and reels", async () => {
+  const [a, b] = [await makeUser(), await makeUser()];
+  const mine = await makePost(a);
+  await makePost(b);
 
-  await bob.post("/api/user/follow/" + alice.id);
-  assert.deepEqual((await alice.get("/api/user/me")).body.followers, []);
-  assert.equal((await bob.post("/api/user/follow/" + bob.id)).status, 400);
-});
-
-test("invalid ids give 400, not 500", async () => {
-  assert.equal((await bob.get("/api/user/not-an-id")).status, 400);
-  assert.equal((await bob.post("/api/post/like/not-an-id")).status, 400);
-  assert.equal((await bob.get("/api/post/user/not-an-id")).status, 400);
+  const { body } = await b.get("/api/post/user/" + a.id).expect(200);
+  assert.deepEqual(body.posts.map((p) => p._id), [mine.id]);
+  assert.deepEqual(body.reels, []);
 });

@@ -3,8 +3,7 @@ import TryCatch from "../utils/Trycatch.js";
 import getDataUrl from "../utils/urlGenrator.js";
 import cloudinary from "cloudinary";
 import mongoose from "mongoose";
-import { Notification } from "../models/Notification.js";
-import { notify, removeNotification } from "../utils/notify.js";
+import { notify, removeNotifications } from "../utils/notify.js";
 import { paginate } from "../utils/paginate.js";
 
 // Sirf naam aur photo: feed me dusre users ka email bhejna privacy leak hai
@@ -81,7 +80,7 @@ export const deletePost = TryCatch(async (req, res) => {
   });
 
   await post.deleteOne();
-  await Notification.deleteMany({ post: post._id });
+  await removeNotifications({ post: post._id });
 
   res.json({
     message: "Post Deleted",
@@ -147,12 +146,7 @@ export const likeUnlikePost = TryCatch(async (req, res) => {
   if (post.likes.some((id) => id.equals(req.user._id))) {
     await Post.updateOne({ _id: post._id }, { $pull: { likes: req.user._id } });
 
-    await removeNotification({
-      recipient: post.owner,
-      sender: req.user._id,
-      type: "like",
-      post: post._id,
-    });
+    await removeNotifications({ post: post._id, sender: req.user._id, type: "like" });
 
     res.json({
       message: "Post Unlike",
@@ -188,6 +182,8 @@ export const commentonPost = TryCatch(async (req, res) => {
     sender: req.user._id,
     type: "comment",
     post: post._id,
+    commentId: post.comments.at(-1)._id,
+    text: req.body.comment,
   });
 
   res.json({
@@ -226,6 +222,7 @@ export const deleteComment = TryCatch(async (req, res) => {
     comment.user.toString() === req.user._id.toString()
   ) {
     await Post.updateOne({ _id: post._id }, { $pull: { comments: { _id: comment._id } } });
+    await removeNotifications({ commentId: comment._id });
 
     return res.json({
       message: "Comment deleted",

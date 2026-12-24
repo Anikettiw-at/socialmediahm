@@ -3,16 +3,9 @@ import { User } from "../models/userModel.js";
 import getDataUrl from "../utils/urlGenrator.js";
 import cloudinary from "cloudinary";
 import bcrypt from "bcrypt";
-import { notify, removeNotification } from "../utils/notify.js";
+import { notify, removeNotifications } from "../utils/notify.js";
 
-export const myProfile = TryCatch(async (req, res) => {
-  const user = await User.findById(req.user._id).select("-password");
-
-  res.json(user);
-});
-
-// Email yahan nahi bhejte: search result me sabke emails dikhana privacy leak hai
-export const getAllUsers = TryCatch(async (req, res) => {
+export const searchUsers = TryCatch(async (req, res) => {
   // Regex special characters escape karo taaki user apna regex inject na kar sake (ReDoS)
   const search = String(req.query.search || "")
     .slice(0, 50)
@@ -21,9 +14,15 @@ export const getAllUsers = TryCatch(async (req, res) => {
   const users = await User.find({
     name: { $regex: search, $options: "i" },
     _id: { $ne: req.user._id },
-  }).select("name profilePic followers followings");
+  }).select("name profilePic followers followings"); // email nahi: sabke emails dikhana privacy leak hai
 
   res.json(users);
+});
+
+export const myProfile = TryCatch(async (req, res) => {
+  const user = await User.findById(req.user._id).select("-password");
+
+  res.json(user);
 });
 
 export const userProfile = TryCatch(async (req, res) => {
@@ -57,8 +56,11 @@ export const followandUnfollowUser = TryCatch(async (req, res) => {
       User.updateOne({ _id: loggedInUserId }, { $pull: { followings: user._id } }),
       User.updateOne({ _id: user._id }, { $pull: { followers: loggedInUserId } }),
     ]);
-
-    await removeNotification({ recipient: user._id, sender: loggedInUserId, type: "follow" });
+    await removeNotifications({
+      recipient: user._id,
+      sender: loggedInUserId,
+      type: "follow",
+    });
 
     res.json({
       message: "User Unfollowed",
@@ -68,7 +70,6 @@ export const followandUnfollowUser = TryCatch(async (req, res) => {
       User.updateOne({ _id: loggedInUserId }, { $addToSet: { followings: user._id } }),
       User.updateOne({ _id: user._id }, { $addToSet: { followers: loggedInUserId } }),
     ]);
-
     await notify({ recipient: user._id, sender: loggedInUserId, type: "follow" });
 
     res.json({

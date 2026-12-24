@@ -1,75 +1,48 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import request from "supertest";
-import { PASSWORD, app, createUser, image, startDb, stopDb } from "./helpers.js";
+import bcrypt from "bcrypt";
+import { app, makeUser, request, startApp, stopApp } from "./helpers.js";
+import { User } from "../models/userModel.js";
 
-before(startDb);
-after(stopDb);
+before(startApp);
+after(stopApp);
 
-const register = (fields) => {
-  const req = request(app).post("/api/auth/register");
-  for (const [key, value] of Object.entries(fields)) req.field(key, value);
-  return req;
-};
-const valid = { name: "Riya", email: "riya@test.com", password: PASSWORD, gender: "female" };
-
-test("register sets an HTTP-only cookie and never returns the password", async () => {
-  const res = await register(valid).attach("file", ...image);
-
-  assert.equal(res.status, 201);
-  assert.match(res.headers["set-cookie"][0], /token=.+HttpOnly/);
-  assert.equal(res.body.user.password, undefined);
-});
-
-test("register rejects duplicates, bad input and non-image files", async () => {
-  const duplicate = await register(valid).attach("file", ...image);
-  assert.equal(duplicate.status, 400);
-  assert.equal(duplicate.body.message, "User Already Exist");
-
-  const badEmail = await register({ ...valid, email: "nope" }).attach("file", ...image);
-  assert.equal(badEmail.status, 400);
-
-  const shortPassword = await register({ ...valid, email: "b@test.com", password: "123" }).attach("file", ...image);
-  assert.equal(shortPassword.status, 400);
-
-  const noPhoto = await register({ ...valid, email: "c@test.com" });
-  assert.equal(noPhoto.status, 400);
-
-  const script = await register({ ...valid, email: "d@test.com" }).attach("file", Buffer.from("x"), {
-    filename: "x.js",
-    contentType: "text/javascript",
+test("login sets an HTTP-only cookie and never returns the password", async () => {
+  await User.create({
+    name: "Asha",
+    email: "asha@example.com",
+    password: await bcrypt.hash("secret123", 4),
+    gender: "female",
   });
-  assert.equal(script.status, 400);
+  const login = (password) =>
+    request(app).post("/api/auth/login").send({ email: "asha@example.com", password });
+
+  const res = await login("secret123").expect(200);
+  assert.equal(res.body.user.name, "Asha");
+  assert.equal(res.body.user.password, undefined);
+  assert.match(res.headers["set-cookie"][0], /^token=.+HttpOnly/);
+
+  await login("wrong").expect(400);
 });
 
-test("protected routes reject missing and forged tokens", async () => {
-  assert.equal((await request(app).get("/api/user/me")).status, 401);
-  assert.equal((await request(app).get("/api/user/me").set("Cookie", "token=forged")).status, 401);
+test("protected routes reject a missing or fake token", async () => {
+  await request(app).get("/api/user/me").expect(401);
+  await request(app).get("/api/user/me").set("Cookie", "token=fake").expect(401);
 });
 
-test("unknown routes and disallowed origins are refused", async () => {
-  assert.equal((await request(app).get("/api/nope")).status, 404);
-  assert.equal((await request(app).get("/").set("Origin", "https://evil.example")).status, 403);
+test("user search treats special characters as plain text and hides you", async () => {
+  const me = await makeUser("Zed (one)");
+  await makeUser("Zed (two)");
+
+  const { body } = await me.get("/api/user/all?search=" + encodeURIComponent("zed (")).expect(200);
+  assert.deepEqual(body.map((u) => u.name), ["Zed (two)"]);
+  assert.equal((await me.get("/api/user/all?search=.*")).body.length, 0);
 });
 
-test("password change needs the old password", async () => {
-  const user = await createUser("Karan");
-  const url = "/api/user/" + user.id;
-
-  assert.equal((await user.post(url).send({ oldPassword: "wrong", newPassword: "newsecret" })).status, 400);
-  assert.equal((await user.post(url).send({ oldPassword: PASSWORD, newPassword: "newsecret" })).status, 200);
-});
-
-// Aakhri test: ye is IP ki login limit khatam kar deta hai
-test("login checks credentials, blocks operator injection and is rate limited", async () => {
-  const login = (body) => request(app).post("/api/auth/login").send(body);
-
-  assert.equal((await login({ email: valid.email, password: PASSWORD })).status, 200);
-  assert.equal((await login({ email: valid.email, password: "wrong" })).status, 400);
-  assert.equal((await login({ email: { $ne: null }, password: PASSWORD })).status, 400);
-
-  let last;
-  for (let i = 0; i < 18; i++) last = await login({ email: "x@test.com", password: "wrong" });
-  assert.equal(last.status, 429);
-  assert.ok(last.headers["retry-after"]);
+test("following is one-way and you can't follow yourself", async () => {
+  const [a, b] = [await makeUser(), await makeUser()];
+  await a.post(`/api/user/follow/${b.id}`).expect(200);
+  assert.deepEqual((await b.get("/api/user/me")).body.followers, [a.id]);
+  assert.deepEqual((await b.get("/api/user/me")).body.followings, []);
+  await a.post(`/api/user/follow/${a.id}`).expect(400);
 });

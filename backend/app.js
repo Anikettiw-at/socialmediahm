@@ -1,9 +1,11 @@
+// Express app ka setup. Server start index.js karta hai, isliye tests ise bina port khole import kar sakte hain.
 import express from "express";
-import mongoose from "mongoose";
+import cloudinary from "cloudinary";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import helmet from "helmet";
-import { app } from "./socket/socket.js";
+import mongoose from "mongoose";
+import { app, server, io } from "./socket/socket.js";
 import { corsOrigin } from "./utils/allowedOrigins.js";
 import { errorHandler, notFound } from "./middlewares/errorHandler.js";
 
@@ -13,6 +15,12 @@ import postRoutes from "./routes/postRoutes.js";
 import messageRoutes from "./routes/messageRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
+
+cloudinary.v2.config({
+  cloud_name: process.env.Cloudinary_Cloud_Name,
+  api_key: process.env.Cloudinary_Api,
+  api_secret: process.env.Cloudinary_Secret,
+});
 
 // Render ek proxy ke peeche hai: iske bina har user ka req.ip same dikhta aur rate limit sab pe lagti
 app.set("trust proxy", 1);
@@ -29,9 +37,18 @@ app.use(
   })
 );
 
+// Body parsing routes se pehle hona chahiye
 app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
 
+app.use("/api/auth", authRoutes);
+app.use("/api/user", userRoutes);
+app.use("/api/post", postRoutes);
+app.use("/api/messages", messageRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/ai", aiRoutes);
+
+// Deployment status check
 app.get("/", (req, res) => {
   res.send("Backend is running successfully!");
 });
@@ -41,14 +58,8 @@ app.get("/api/health", (req, res) => {
   res.status(dbUp ? 200 : 503).json({ status: dbUp ? "ok" : "unavailable" });
 });
 
-app.use("/api/auth", authRoutes);
-app.use("/api/user", userRoutes);
-app.use("/api/post", postRoutes);
-app.use("/api/messages", messageRoutes);
-app.use("/api/notifications", notificationRoutes);
-app.use("/api/ai", aiRoutes);
-
+// Ye dono sabse aakhir me rehne chahiye
 app.use(notFound);
 app.use(errorHandler);
 
-export default app;
+export { app, server, io };

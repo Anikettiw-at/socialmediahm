@@ -2,7 +2,39 @@ import { Chat } from "../models/ChatModel.js";
 import { Messages } from "../models/Messages.js";
 import { User } from "../models/userModel.js";
 import { io } from "../socket/socket.js";
+import { formatChat } from "../utils/formatChat.js";
 import TryCatch from "../utils/Trycatch.js";
+
+// Group me bhi dono log ho sakte hain, isliye one-to-one chat dhundte waqt groups ko chhodo
+const directChat = (a, b) => ({ users: { $all: [a, b] }, isGroup: { $ne: true } });
+
+export const getMyChats = TryCatch(async (req, res) => {
+  const chats = await Chat.find({ users: req.user._id })
+    .sort({ updatedAt: -1 })
+    .populate("users", "name profilePic")
+    .lean();
+
+  // Saare unread counts ek hi query me (har chat ke liye alag query = N+1 problem).
+  // Sirf one-to-one: group me "seen" har member ka alag hota, jo abhi track nahi hota
+  const counts = await Messages.aggregate([
+    {
+      $match: {
+        chatId: { $in: chats.filter((chat) => !chat.isGroup).map((chat) => chat._id) },
+        sender: { $ne: req.user._id },
+        seen: false,
+      },
+    },
+    { $group: { _id: "$chatId", count: { $sum: 1 } } },
+  ]);
+  const unread = new Map(counts.map(({ _id, count }) => [_id.toString(), count]));
+
+  res.json(
+    chats.map((chat) => ({
+      ...formatChat(chat, req.user._id),
+      unreadCount: unread.get(chat._id.toString()) || 0,
+    }))
+  );
+});
 
 export const sendMessage = TryCatch(async (req, res) => {
   const { recieverId, message } = req.body;
@@ -19,9 +51,7 @@ export const sendMessage = TryCatch(async (req, res) => {
       message: "No User with this id",
     });
 
-  let chat = await Chat.findOne({
-    users: { $all: [senderId, recieverId] },
-  });
+  let chat = await Chat.findOne(directChat(senderId, recieverId));
 
   if (!chat) {
     chat = new Chat({
@@ -60,9 +90,7 @@ export const getAllMessages = TryCatch(async (req, res) => {
   const { id } = req.params;
   const userId = req.user._id;
 
-  const chat = await Chat.findOne({
-    users: { $all: [userId, id] },
-  });
+  const chat = await Chat.findOne(directChat(userId, id));
 
   if (!chat)
     return res.status(404).json({
@@ -76,42 +104,11 @@ export const getAllMessages = TryCatch(async (req, res) => {
   res.json(messages);
 });
 
-export const getChats = TryCatch(async (req, res) => {
-  const userId = req.user._id;
-
-  const chats = await Chat.find({ users: userId })
-    .sort({ updatedAt: -1 })
-    .populate({ path: "users", select: "name profilePic" })
-    .lean();
-
-  // Saare unread counts ek hi query me (har chat ke liye alag query = N+1 problem)
-  const counts = await Messages.aggregate([
-    {
-      $match: {
-        chatId: { $in: chats.map((chat) => chat._id) },
-        sender: { $ne: userId },
-        seen: false,
-      },
-    },
-    { $group: { _id: "$chatId", count: { $sum: 1 } } },
-  ]);
-  const unread = new Map(counts.map(({ _id, count }) => [_id.toString(), count]));
-
-  res.json(
-    chats.map((chat) => ({
-      ...chat,
-      users: chat.users.filter((user) => !user._id.equals(userId)),
-      unreadCount: unread.get(chat._id.toString()) || 0,
-    }))
-  );
-});
-
 // :id = dusre user ki id. Uske bheje saare messages seen mark karta hai
 export const markSeen = TryCatch(async (req, res) => {
-  const userId = req.user._id;
   const otherId = req.params.id;
 
-  const chat = await Chat.findOne({ users: { $all: [userId, otherId] } });
+  const chat = await Chat.findOne(directChat(req.user._id, otherId));
   if (!chat)
     return res.status(404).json({
       message: "No Chat with these users",

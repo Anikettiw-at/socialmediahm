@@ -83,8 +83,9 @@ Create an account (any email works) and start posting, following and chatting.
 | ❤️ | **Likes & comments** | Like or unlike posts (or double-tap the photo), see who liked them, add and delete comments |
 | 👥 | **Follow system** | Follow or unfollow users and view follower and following lists |
 | 💬 | **Real-time chat** | One-to-one messaging over Socket.io with timestamps and live online status |
-| 👀 | **Typing & read receipts** | Live "Typing…" indicator, "Seen" status and unread message counts |
-| 🔔 | **Notifications** | Real-time alerts for likes, comments and follows, with an unread badge |
+| 👨‍👩‍👧 | **Group chats** | Create a group, rename it, add or remove members, or leave. Messages arrive live and show who sent them |
+| 🔔 | **Real-time notifications** | Follows, likes, comments and group invites arrive instantly, with an unread badge and full history |
+| 👀 | **Typing & read receipts** | Live "Typing…" indicator, "Seen" status and unread counts in one-to-one chats |
 | ♾️ | **Infinite scroll** | Cursor-paginated feed that loads more posts as you scroll |
 | 🟢 | **Online presence** | Green dot on avatars of users who are currently online |
 | ✨ | **AI caption generator** | Enter a topic and Google Gemini writes a ready-to-post caption (rate-limited to 5 per minute per user) |
@@ -99,6 +100,8 @@ Create an account (any email works) and start posting, following and chatting.
 
 **Backend:** Node.js, Express, MongoDB with Mongoose, Socket.io, JWT, bcrypt, Multer and DataURI, Cloudinary for media storage, Google Generative AI (Gemini)
 
+**Testing:** Node.js test runner, Supertest and in-memory MongoDB, run on every push with GitHub Actions
+
 **Deployment:** Vercel
 
 ## 📁 Project structure
@@ -106,20 +109,21 @@ Create an account (any email works) and start posting, following and chatting.
 ```
 Mern-Social-master/
 ├── backend/
-│   ├── controllers/     # auth, user, post and message logic
+│   ├── config/          # loads .env
+│   ├── controllers/     # auth, user, post, message, group and notification logic
 │   ├── database/        # MongoDB connection
 │   ├── middlewares/     # isAuth (JWT), validation, uploads, rate limiter, error handler
 │   ├── models/          # User, Post, Chat, Messages, Notification
 │   ├── routes/          # /api/auth, /api/user, /api/post, /api/messages, /api/notifications, /api/ai
 │   ├── socket/          # Socket.io server and online-users map
-│   ├── tests/           # API and socket integration tests
-│   ├── utils/           # tokens, CORS whitelist, pagination, notifications
-│   ├── app.js           # Express app: middlewares and routes
-│   └── index.js         # Entry point: config, server and database
+│   ├── tests/           # API and socket tests
+│   ├── utils/           # token generation, CORS whitelist, notifications, helpers
+│   ├── app.js           # Express app setup
+│   └── index.js         # starts the server
 ├── frontend/
 │   └── src/
 │       ├── components/  # PostCard, AddPost, NavigationBar, modals, chat UI
-│       ├── context/     # User, Post, Chat, Socket and Notification contexts
+│       ├── context/     # User, Post, Chat and Socket React contexts
 │       └── pages/       # Home, Reels, Search, Chat, Account, UserAccount, Login, Register
 ├── vercel.json
 └── package.json
@@ -185,21 +189,19 @@ npm run dev --prefix frontend
 
 Then open http://localhost:5173.
 
-### 5. Production build
-
-```bash
-npm run build
-```
-
-## 🧪 Tests
+### 5. Run the tests
 
 ```bash
 npm test
 ```
 
-Integration tests cover auth, posts, notifications and real-time chat. They use Node's built-in test runner with an in-memory MongoDB and a mocked Cloudinary, so no `.env` or real database is needed. Requires Node.js 22 or later. The first run downloads a MongoDB binary.
+The tests use an in-memory MongoDB, which is downloaded on the first run. To use your own database server instead, set `TEST_MONGO_URL`.
 
-GitHub Actions runs the tests, the linter and the frontend build on every pull request and on every push to `main`.
+### 6. Production build
+
+```bash
+npm run build
+```
 
 ## 🧠 Design decisions
 
@@ -233,8 +235,12 @@ GitHub Actions runs the tests, the linter and the frontend build on every pull r
 | GET | `/api/messages/chats` | Your conversations |
 | GET / POST | `/api/messages/:id`, `/api/messages` | Read or send messages |
 | PUT | `/api/messages/seen/:id` | Mark a user's messages as seen |
-| GET | `/api/notifications?cursor=&limit=` | Notifications and unread count |
-| PUT | `/api/notifications/read` | Mark all notifications as read |
+| POST | `/api/messages/group` | Create a group (name and member ids) |
+| GET, POST, PUT | `/api/messages/group/:id` | Read messages, send a message, rename (admin) |
+| POST | `/api/messages/group/:id/members` | Add a member (admin) |
+| DELETE | `/api/messages/group/:id/members/:userId` | Remove a member (admin) or leave |
+| GET | `/api/notifications?before=` | Notifications, 20 per page |
+| PUT | `/api/notifications/read` | Mark all as read |
 | GET | `/api/health` | Server and database health |
 | POST | `/api/ai/generate-post` | Generate a caption with Gemini |
 

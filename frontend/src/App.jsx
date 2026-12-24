@@ -11,8 +11,8 @@ import Reels from "./pages/Reels";
 import { Loading } from "./components/Loading";
 import UserAccount from "./pages/UserAccount";
 import Search from "./pages/Search";
-import Notifications from "./pages/Notifications";
 import ChatPage from "./pages/ChatPage";
+import Notifications from "./pages/Notifications";
 
 const App = () => {
   const { loading, isAuth, user } = UserData();
@@ -49,10 +49,13 @@ const App = () => {
               element={!isAuth ? <Register /> : <Home />}
             />
             <Route path="/search" element={isAuth ? <Search /> : <Login />} />
-            <Route path="/notifications" element={isAuth ? <Notifications /> : <Login />} />
             <Route
               path="/chat"
               element={isAuth ? <ChatPage user={user} /> : <Login />}
+            />
+            <Route
+              path="/notifications"
+              element={isAuth ? <Notifications /> : <Login />}
             />
             <Route path="*" element={<NotFound />} />
           </Routes>

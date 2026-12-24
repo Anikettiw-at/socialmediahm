@@ -2,8 +2,8 @@ import express from "express";
 import { isAuth } from "../middlewares/isAuth.js";
 import {
   followandUnfollowUser,
-  getAllUsers,
   myProfile,
+  searchUsers,
   updatePassword,
   updateProfile,
   userFollowerandFollowingData,
@@ -15,7 +15,8 @@ import { updatePasswordSchema, updateProfileSchema, validate } from "../middlewa
 const router = express.Router();
 
 router.get("/me", isAuth, myProfile);
-router.get("/all", isAuth, getAllUsers); // "/:id" se pehle hona zaroori hai
+// "/all" ko "/:id" se pehle rakhna zaroori hai
+router.get("/all", isAuth, searchUsers);
 router.get("/:id", isAuth, userProfile);
 router.post("/:id", isAuth, validate(updatePasswordSchema), updatePassword);
 router.put("/:id", isAuth, uploadImage, validate(updateProfileSchema), updateProfile);

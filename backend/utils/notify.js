@@ -1,29 +1,46 @@
-import { Notification } from "../models/Notification.js";
+import { Notification } from "../models/notificationModel.js";
 import { io } from "../socket/socket.js";
 
-export const notificationPopulate = [
-  { path: "sender", select: "name profilePic" },
-  { path: "post", select: "post.url type caption" },
-];
+const PREVIEW_LENGTH = 80;
 
-// Notification fail ho toh asli like/comment/follow fail nahi hona chahiye, isliye error sirf log hota hai
-export const notify = async ({ recipient, sender, type, post }) => {
-  if (!recipient || recipient.equals(sender)) return;
+export const populateNotification = (query) =>
+  query
+    .populate("sender", "name profilePic")
+    .populate("post", "type post.url");
+
+// Notification save karke recipient ke open tabs ko turant bhejta hai.
+// Fail ho jaye toh sirf log hota hai: like/follow/comment khud fail nahi hona chahiye
+export const notify = async ({ recipient, sender, type, post, commentId, chat, text }) => {
+  if (!recipient || recipient.toString() === sender.toString()) return;
 
   try {
-    const notification = await Notification.create({ recipient, sender, type, post });
-    await notification.populate(notificationPopulate);
-    io.to(recipient.toString()).emit("newNotification", notification);
+    const { _id } = await Notification.create({
+      recipient,
+      sender,
+      type,
+      post,
+      commentId,
+      chat,
+      text: text?.slice(0, PREVIEW_LENGTH),
+    });
+
+    const notification = await populateNotification(Notification.findById(_id));
+    if (notification) io.to(recipient.toString()).emit("notification", notification);
   } catch (error) {
     console.error("Notification error:", error.message);
   }
 };
 
-// Unlike / unfollow pe purani notification hatao, taaki dobara like karne se duplicate na bane
-export const removeNotification = async (filter) => {
+// Unlike, unfollow ya comment delete hone pe purani notification hatao
+export const removeNotifications = async (filter) => {
   try {
-    await Notification.deleteMany(filter);
-    if (filter.recipient) io.to(filter.recipient.toString()).emit("notificationsChanged");
+    const old = await Notification.find(filter).select("recipient");
+    if (!old.length) return;
+
+    await Notification.deleteMany({ _id: { $in: old.map((n) => n._id) } });
+    old.forEach((n) =>
+      io.to(n.recipient.toString()).emit("notificationRemoved", n._id)
+    );
   } catch (error) {
     console.error("Notification error:", error.message);
   }

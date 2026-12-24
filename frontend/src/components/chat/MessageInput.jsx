@@ -4,12 +4,14 @@ import { SocketData } from "../../context/SocketContext";
 import toast from "react-hot-toast";
 import axios from "axios";
 import { IoSend } from "react-icons/io5";
+import { groupUrl, senderId } from "../../utils/chat";
 
 const MessageInput = ({ setMessages, selectedChat }) => {
   const [textMsg, setTextMsg] = useState("");
   const { setChats } = ChatData();
   const { socket } = SocketData();
-  const receiverId = selectedChat.users[0]?._id;
+  // Typing sirf one-to-one chat me bhejte hain
+  const receiverId = selectedChat.isGroup ? null : selectedChat.users[0]?._id;
 
   // Har key press pe event bhejne ke bajay sirf shuru aur ruknay pe bhejo
   const typingTimer = useRef(null);
@@ -22,6 +24,7 @@ const MessageInput = ({ setMessages, selectedChat }) => {
 
   const changeHandler = (e) => {
     setTextMsg(e.target.value);
+    if (!receiverId) return;
     if (!typingTimer.current) socket?.emit("typing", { to: receiverId, isTyping: true });
     clearTimeout(typingTimer.current);
     typingTimer.current = setTimeout(stopTyping, 2000);
@@ -36,27 +39,26 @@ const MessageInput = ({ setMessages, selectedChat }) => {
     stopTyping();
 
     try {
-      const { data } = await axios.post("/api/messages", {
-        message: textMsg,
-        recieverId: receiverId,
-      });
+      const { data } = await (selectedChat.isGroup
+        ? axios.post(groupUrl(selectedChat), { message: textMsg })
+        : axios.post("/api/messages", {
+            message: textMsg,
+            recieverId: selectedChat.users[0]._id,
+          }));
 
       setMessages((message) => [...message, data]);
       setTextMsg("");
       setChats((prev) => {
-        const updatedChat = prev.map((chat) => {
-          if (chat._id === selectedChat._id) {
-            return {
-              ...chat,
-              latestMessage: {
-                text: data.text,
-                sender: data.sender,
-              },
-            };
-          }
-          return chat;
-        });
-        return updatedChat;
+        const current = prev.find((chat) => chat._id === selectedChat._id);
+        if (!current) return prev;
+        // Sabse naya message wali chat upar aati hai
+        return [
+          {
+            ...current,
+            latestMessage: { text: data.text, sender: senderId(data.sender) },
+          },
+          ...prev.filter((chat) => chat !== current),
+        ];
       });
     } catch (error) {
       console.log(error);

@@ -3,9 +3,9 @@ import { NavLink } from "react-router-dom";
 import { AiOutlineHome, AiFillHome } from "react-icons/ai";
 import { BsCameraReelsFill, BsCameraReels } from "react-icons/bs";
 import { IoSearch, IoSearchOutline } from "react-icons/io5";
-import { IoNotifications, IoNotificationsOutline } from "react-icons/io5";
 import { IoChatbubbleEllipses, IoChatbubbleEllipsesOutline } from "react-icons/io5";
 import { RiAccountCircleFill, RiAccountCircleLine } from "react-icons/ri";
+import { IoNotifications, IoNotificationsOutline } from "react-icons/io5";
 import { UserData } from "../context/UserContext";
 import { NotificationData } from "../context/NotificationContext";
 import Logo from "./Logo";
@@ -16,13 +16,21 @@ const links = [
   { to: "/reels", label: "Reels", icon: BsCameraReels, activeIcon: BsCameraReelsFill },
   { to: "/search", label: "Search", icon: IoSearchOutline, activeIcon: IoSearch },
   { to: "/chat", label: "Messages", icon: IoChatbubbleEllipsesOutline, activeIcon: IoChatbubbleEllipses },
-  { to: "/notifications", label: "Notifications", icon: IoNotificationsOutline, activeIcon: IoNotifications },
   { to: "/account", label: "Profile", icon: RiAccountCircleLine, activeIcon: RiAccountCircleFill },
 ];
 
-const Badge = ({ count }) =>
+// Mobile pe bell top bar me hai, isliye sirf desktop sidebar ke links me
+const notificationsLink = {
+  to: "/notifications",
+  label: "Notifications",
+  icon: IoNotificationsOutline,
+  activeIcon: IoNotifications,
+};
+const sidebarLinks = [...links.slice(0, 4), notificationsLink, links[4]];
+
+const UnreadBadge = ({ count }) =>
   count > 0 && (
-    <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-[18px] text-center">
+    <span className="absolute -top-1 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none flex items-center justify-center">
       {count > 9 ? "9+" : count}
     </span>
   );
@@ -45,7 +53,7 @@ const NavigationBar = () => {
         </div>
 
         <nav className="flex flex-col gap-1">
-          {links.map(({ to, label, icon: Icon, activeIcon: ActiveIcon }) => (
+          {sidebarLinks.map(({ to, label, icon: Icon, activeIcon: ActiveIcon }) => (
             <NavLink
               key={to}
               to={to}
@@ -63,7 +71,7 @@ const NavigationBar = () => {
                 <>
                   <span className="relative text-[22px] transition-transform group-hover:scale-110">
                     {isActive ? <ActiveIcon /> : <Icon />}
-                    {to === "/notifications" && <Badge count={unreadCount} />}
+                    {to === "/notifications" && <UnreadBadge count={unreadCount} />}
                   </span>
                   <span className="hidden lg:inline">{label}</span>
                 </>
@@ -96,6 +104,20 @@ const NavigationBar = () => {
         <Logo />
         <div className="flex items-center gap-2">
           <ThemeToggle className="p-2 rounded-full" />
+          <NavLink
+            to="/notifications"
+            aria-label={unreadCount ? `Notifications, ${unreadCount} new` : "Notifications"}
+            className={({ isActive }) =>
+              `p-2 rounded-full text-[22px] ${isActive ? "text-brand-600" : "text-slate-500"}`
+            }
+          >
+            {({ isActive }) => (
+              <span className="relative block">
+                {isActive ? <IoNotifications /> : <IoNotificationsOutline />}
+                <UnreadBadge count={unreadCount} />
+              </span>
+            )}
+          </NavLink>
           {user && (
             <NavLink to="/account">
               <img
@@ -125,9 +147,8 @@ const NavigationBar = () => {
             >
               {({ isActive }) => (
                 <>
-                  <span className={`relative text-2xl transition-transform ${isActive ? "scale-110" : ""}`}>
+                  <span className={`text-2xl transition-transform ${isActive ? "scale-110" : ""}`}>
                     {isActive ? <ActiveIcon /> : <Icon />}
-                    {to === "/notifications" && <Badge count={unreadCount} />}
                   </span>
                   <span className={`h-1 w-1 rounded-full ${isActive ? "bg-brand-600" : "bg-transparent"}`} />
                 </>

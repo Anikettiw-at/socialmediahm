@@ -1,92 +1,122 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
-import { IoHeartSharp, IoChatbubble, IoPersonAdd, IoNotificationsOutline } from "react-icons/io5";
+import { FaCommentDots, FaHeart, FaPlay, FaUserPlus } from "react-icons/fa6";
+import { HiUserGroup } from "react-icons/hi2";
+import { IoNotificationsOutline } from "react-icons/io5";
+import { LoadingAnimation } from "../components/Loading";
 import { NotificationData } from "../context/NotificationContext";
-import { Loading } from "../components/Loading";
+import { notificationText } from "../utils/notificationText";
 
-const types = {
-  like: { icon: IoHeartSharp, color: "bg-rose-500", text: "liked your" },
-  comment: { icon: IoChatbubble, color: "bg-brand-600", text: "commented on your" },
-  follow: { icon: IoPersonAdd, color: "bg-emerald-500", text: "started following you" },
+const icons = {
+  follow: { icon: FaUserPlus, color: "bg-brand-500" },
+  like: { icon: FaHeart, color: "bg-rose-500" },
+  comment: { icon: FaCommentDots, color: "bg-sky-500" },
+  group: { icon: HiUserGroup, color: "bg-emerald-500" },
 };
 
-const NotificationItem = ({ value }) => {
-  const { icon: Icon, color, text } = types[value.type];
+const linkFor = (n) => {
+  if (n.type === "group") return "/chat";
+  if (n.type === "follow") return `/user/${n.sender?._id}`;
+  return "/account";
+};
+
+const NotificationRow = ({ notification: n }) => {
+  const { icon: Icon, color } = icons[n.type];
 
   return (
-    <Link
-      to={`/user/${value.sender?._id}`}
-      className={`flex items-center gap-3 p-3.5 transition-colors hover:bg-slate-50 ${
-        value.read ? "" : "bg-brand-50/60"
-      }`}
-    >
-      <div className="relative shrink-0">
-        <img src={value.sender?.profilePic?.url} alt="" className="w-11 h-11 rounded-full object-cover" />
-        <span
-          className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full border-2 border-surface text-white flex items-center justify-center ${color}`}
-        >
-          <Icon className="w-2.5 h-2.5" />
-        </span>
-      </div>
+    <li>
+      <Link
+        to={linkFor(n)}
+        state={n.type === "group" ? { chatId: n.chat } : undefined}
+        className={`flex items-center gap-3 p-3 sm:px-4 transition-colors ${
+          n.read ? "hover:bg-slate-50" : "bg-brand-50/60 hover:bg-brand-50"
+        }`}
+      >
+        <div className="relative shrink-0">
+          <img src={n.sender?.profilePic?.url} alt="" className="w-11 h-11 rounded-full object-cover" />
+          <span
+            className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-surface text-white flex items-center justify-center ${color}`}
+          >
+            <Icon className="w-2.5 h-2.5" />
+          </span>
+        </div>
 
-      <div className="min-w-0 flex-1">
-        <p className="text-sm text-slate-700 break-words">
-          <span className="font-bold text-slate-900">{value.sender?.name || "Someone"}</span> {text}
-          {value.type !== "follow" && ` ${value.post?.type || "post"}`}
-        </p>
-        <p className="text-xs text-slate-400 mt-0.5">
-          {formatDistanceToNow(new Date(value.createdAt), { addSuffix: true })}
-        </p>
-      </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-slate-700 break-words line-clamp-2">
+            <span className="font-bold text-slate-900">{n.sender?.name || "Someone"}</span>{" "}
+            {notificationText(n)}
+          </p>
+          <p className="mt-0.5 text-xs text-slate-400">
+            {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
+          </p>
+        </div>
 
-      {value.post?.type === "post" && (
-        <img src={value.post.post?.url} alt="" className="w-11 h-11 rounded-lg object-cover shrink-0" />
-      )}
-    </Link>
+        {n.post?.type === "post" && (
+          <img src={n.post.post?.url} alt="" className="w-11 h-11 rounded-lg object-cover shrink-0" />
+        )}
+        {n.post?.type === "reel" && (
+          <span className="w-11 h-11 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+            <FaPlay className="w-3.5 h-3.5" />
+          </span>
+        )}
+        {!n.read && <span className="w-2 h-2 rounded-full bg-brand-600 shrink-0" aria-label="New" />}
+      </Link>
+    </li>
   );
 };
 
 const Notifications = () => {
-  const { notifications, unreadCount, loading, hasMore, loadMore, markAllRead } = NotificationData();
+  const { notifications, unreadCount, hasMore, loading, loadMore, markAllRead, fetchNotifications } =
+    NotificationData();
+  const [loadingMore, setLoadingMore] = useState(false);
 
-  // Page khula ho aur nayi notification aaye toh wo bhi read ho jaye
+  // Page khula hai toh dikh rahi notifications ko read maano
   useEffect(() => {
     if (unreadCount > 0) markAllRead();
   }, [unreadCount, markAllRead]);
 
-  if (loading) return <Loading />;
+  // Page chhodte waqt list refresh karo taaki dekhi hui cheezein agli baar "new" na lagein
+  useEffect(() => () => fetchNotifications(), [fetchNotifications]);
+
+  const handleLoadMore = async () => {
+    setLoadingMore(true);
+    await loadMore();
+    setLoadingMore(false);
+  };
 
   return (
-    <div className="px-3 sm:px-4 py-5 sm:py-8">
-      <div className="max-w-xl mx-auto flex flex-col gap-5">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Notifications</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Likes, comments and new followers.</p>
+    <div className="px-3 sm:px-4 py-5 sm:py-8 max-w-xl mx-auto">
+      <h1 className="text-xl font-extrabold text-slate-900 mb-4 px-1">Notifications</h1>
+
+      {loading ? (
+        <div className="card py-16 flex justify-center text-brand-600">
+          <LoadingAnimation />
         </div>
-
-        {notifications.length > 0 ? (
-          <div className="card divide-y divide-slate-100 overflow-hidden">
-            {notifications.map((e) => (
-              <NotificationItem key={e._id} value={e} />
+      ) : notifications.length > 0 ? (
+        <>
+          <ul className="card overflow-hidden divide-y divide-slate-100">
+            {notifications.map((n) => (
+              <NotificationRow key={n._id} notification={n} />
             ))}
+          </ul>
+          {hasMore && (
+            <button onClick={handleLoadMore} disabled={loadingMore} className="btn-secondary w-full mt-4">
+              {loadingMore ? "Loading…" : "Load more"}
+            </button>
+          )}
+        </>
+      ) : (
+        <div className="card border-dashed py-16 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center mx-auto mb-4">
+            <IoNotificationsOutline className="w-7 h-7" />
           </div>
-        ) : (
-          <div className="card border-dashed py-16 text-center px-6">
-            <div className="w-14 h-14 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center mx-auto mb-4">
-              <IoNotificationsOutline className="w-6 h-6" />
-            </div>
-            <p className="text-sm font-semibold text-slate-700">No notifications yet</p>
-            <p className="text-xs text-slate-400 mt-1">Activity on your posts will show up here.</p>
-          </div>
-        )}
-
-        {hasMore && (
-          <button onClick={loadMore} className="btn-secondary self-center">
-            Load more
-          </button>
-        )}
-      </div>
+          <h2 className="text-base font-bold text-slate-800">No notifications yet</h2>
+          <p className="text-sm text-slate-500 max-w-xs mx-auto mt-1">
+            Follows, likes and comments will show up here.
+          </p>
+        </div>
+      )}
     </div>
   );
 };

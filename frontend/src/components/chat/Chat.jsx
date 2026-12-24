@@ -1,15 +1,21 @@
 import React from "react";
 import { UserData } from "../../context/UserContext";
+import { chatName } from "../../utils/chat";
+import GroupAvatar from "./GroupAvatar";
 
 const Chat = ({ chat, setSelectedChat, isOnline, isSelected }) => {
   const { user: loggedInUser } = UserData();
 
-  if (!chat || !chat.users || chat.users.length === 0) return null;
-  const user = chat.users[0];
+  // Group me saare log chhod de tab bhi group dikhna chahiye; one-to-one me nahi
+  if (!chat?.users || (!chat.isGroup && chat.users.length === 0)) return null;
 
-  const latestText = chat.latestMessage?.text || "";
+  const { text = "", sender } = chat.latestMessage || {};
   const unread = isSelected ? 0 : chat.unreadCount || 0;
-  const isOwnLatest = loggedInUser?._id === chat.latestMessage?.sender;
+  const isOwnLatest = sender && loggedInUser?._id === sender;
+  const senderName =
+    chat.isGroup && text
+      ? chat.users.find((u) => u._id === sender)?.name?.split(" ")[0]
+      : null;
 
   return (
     <button
@@ -19,7 +25,11 @@ const Chat = ({ chat, setSelectedChat, isOnline, isSelected }) => {
       }`}
     >
       <div className="relative shrink-0">
-        <img src={user.profilePic?.url} alt="" className="w-12 h-12 rounded-full object-cover" />
+        {chat.isGroup ? (
+          <GroupAvatar />
+        ) : (
+          <img src={chat.users[0].profilePic?.url} alt="" className="w-12 h-12 rounded-full object-cover" />
+        )}
         {isOnline && (
           <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-surface"></span>
         )}
@@ -27,11 +37,12 @@ const Chat = ({ chat, setSelectedChat, isOnline, isSelected }) => {
 
       <div className="min-w-0 flex-1">
         <p className={`text-sm font-bold truncate ${isSelected ? "text-brand-700" : "text-slate-900"}`}>
-          {user.name}
+          {chatName(chat)}
         </p>
         <p className={`text-xs truncate ${unread ? "font-bold text-slate-800" : "text-slate-500"}`}>
           {isOwnLatest && <span className="text-slate-400">You: </span>}
-          {latestText || "No messages yet"}
+          {senderName && <span className="text-slate-400">{senderName}: </span>}
+          {text || "No messages yet"}
         </p>
       </div>
 
