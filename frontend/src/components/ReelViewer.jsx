@@ -3,7 +3,7 @@ import { FaChevronUp, FaChevronDown } from "react-icons/fa6";
 import PostCard from "./PostCard";
 
 // One reel at a time with up/down controls (used on Reels + profile pages)
-const ReelViewer = ({ reels }) => {
+const ReelViewer = ({ reels, hasMore, onNearEnd }) => {
   const [index, setIndex] = useState(0);
 
   if (!reels || reels.length === 0) return null;
@@ -14,6 +14,12 @@ const ReelViewer = ({ reels }) => {
 
   const navBtn =
     "w-11 h-11 rounded-full flex items-center justify-center shadow-soft transition-all disabled:opacity-30 disabled:cursor-not-allowed bg-surface text-slate-700 hover:bg-brand-600 hover:text-white disabled:hover:bg-surface disabled:hover:text-slate-700";
+
+  const goNext = () => {
+    setIndex(current + 1);
+    // Aakhri reels tak pahunchne se pehle hi agla page mangwa lo
+    if (hasMore && current + 3 >= reels.length) onNearEnd();
+  };
 
   return (
     <div className="flex items-center justify-center gap-3 sm:gap-4 w-full">
@@ -27,8 +33,9 @@ const ReelViewer = ({ reels }) => {
         </button>
         <span className="text-xs font-semibold text-slate-400">
           {current + 1}/{reels.length}
+          {hasMore && "+"}
         </span>
-        <button disabled={isLast} onClick={() => setIndex(current + 1)} className={navBtn} aria-label="Next reel">
+        <button disabled={isLast} onClick={goNext} className={navBtn} aria-label="Next reel">
           <FaChevronDown />
         </button>
       </div>

@@ -15,10 +15,13 @@ const Account = ({ user }) => {
 
   const { logoutUser, updateProfilePic, updateProfileName } = UserData();
 
-  const { posts, reels, loading } = PostData();
+  const { profile, fetchUserPosts, loading } = PostData();
 
-  const myPosts = posts ? posts.filter((post) => post.owner._id === user._id) : [];
-  const myReels = reels ? reels.filter((reel) => reel.owner._id === user._id) : [];
+  useEffect(() => {
+    if (user?._id) fetchUserPosts(user._id);
+  }, [user?._id, fetchUserPosts]);
+
+  const { posts: myPosts, reels: myReels } = profile;
 
   const logoutHandler = () => {
     logoutUser(navigate);

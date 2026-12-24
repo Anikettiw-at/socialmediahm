@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { ChatData } from "../../context/ChatContext";
 import { UserData } from "../../context/UserContext";
 import axios from "axios";
 import { LoadingAnimation } from "../Loading";
@@ -13,7 +14,21 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
   const { user } = UserData();
   const [loading, setLoading] = useState(false);
   const { socket } = SocketData();
+  const { setChats } = ChatData();
+  const [isTyping, setIsTyping] = useState(false);
   const messageContainerRef = useRef(null);
+  const otherId = selectedChat?.users?.[0]?._id;
+
+  const markSeen = async () => {
+    try {
+      await axios.put("/api/messages/seen/" + otherId);
+      setChats((prev) =>
+        prev.map((chat) => (chat._id === selectedChat._id ? { ...chat, unreadCount: 0 } : chat))
+      );
+    } catch (error) {
+      console.log(error);
+    }
+  };
 
   useEffect(() => {
     if (!socket) return;
@@ -23,11 +38,35 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
     const handleNewMessage = (message) => {
       if (selectedChat?._id === message.chatId) {
         setMessages((prev) => [...prev, message]);
+        setIsTyping(false);
+        markSeen();
       }
     };
 
+    const handleSeen = ({ chatId }) => {
+      if (selectedChat?._id !== chatId) return;
+      setMessages((prev) => prev.map((m) => (m.sender === otherId ? m : { ...m, seen: true })));
+    };
+
+    // "typing: false" kho jaye (tab band, net gaya) toh bhi indicator atka na rahe
+    let typingTimeout;
+    const handleTyping = ({ from, isTyping: typing }) => {
+      if (from !== otherId) return;
+      clearTimeout(typingTimeout);
+      setIsTyping(typing);
+      if (typing) typingTimeout = setTimeout(() => setIsTyping(false), 10000);
+    };
+
     socket.on("newMessage", handleNewMessage);
-    return () => socket.off("newMessage", handleNewMessage);
+    socket.on("messagesSeen", handleSeen);
+    socket.on("typing", handleTyping);
+    return () => {
+      clearTimeout(typingTimeout);
+      setIsTyping(false);
+      socket.off("newMessage", handleNewMessage);
+      socket.off("messagesSeen", handleSeen);
+      socket.off("typing", handleTyping);
+    };
   }, [socket, selectedChat?._id]);
 
   async function fetchMessages() {
@@ -47,6 +86,7 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
 
   useEffect(() => {
     fetchMessages();
+    if (otherId) markSeen();
   }, [selectedChat?._id]);
 
   useEffect(() => {
@@ -54,9 +94,13 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
       messageContainerRef.current.scrollTop =
         messageContainerRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, isTyping]);
 
   if (!selectedChat) return null;
+
+  // Instagram ki tarah "Seen" sirf aakhri message pe, wo bhi apna ho tab
+  const last = messages.at(-1);
+  const seenId = last?.seen && last.sender === user?._id ? last._id : null;
 
   return (
     <div className="flex flex-col h-full w-full bg-surface">
@@ -85,7 +129,7 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
               {selectedChat.users[0]?.name}
             </span>
             <span className={`text-xs font-medium ${isOnline ? "text-emerald-600" : "text-slate-400"}`}>
-              {isOnline ? "Active now" : "Offline"}
+              {isTyping ? "Typing…" : isOnline ? "Active now" : "Offline"}
             </span>
           </div>
         </Link>
@@ -109,6 +153,7 @@ const MessageContainer = ({ selectedChat, isOnline, onBack }) => {
                   message={e.text}
                   time={e.createdAt}
                   ownMessage={e.sender === user?._id}
+                  showSeen={e._id === seenId}
                 />
               ))
             ) : (

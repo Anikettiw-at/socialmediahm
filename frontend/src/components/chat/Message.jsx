@@ -1,7 +1,7 @@
 import React from "react";
 import { format } from "date-fns";
 
-const Message = ({ ownMessage, message, time }) => {
+const Message = ({ ownMessage, message, time, showSeen }) => {
   return (
     <div className={`flex flex-col w-full ${ownMessage ? "items-end" : "items-start"}`}>
       <span
@@ -14,7 +14,10 @@ const Message = ({ ownMessage, message, time }) => {
         {message}
       </span>
       {time && (
-        <span className="mt-1 px-1 text-[11px] text-slate-400">{format(new Date(time), "h:mm a")}</span>
+        <span className="mt-1 px-1 text-[11px] text-slate-400">
+          {format(new Date(time), "h:mm a")}
+          {showSeen && " · Seen"}
+        </span>
       )}
     </div>
   );

@@ -1,117 +1,203 @@
 import axios from "axios";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { UserData } from "./UserContext";
 
 const PostContext = createContext();
 
+const PAGE_SIZE = 10;
+const emptyFeed = { items: [], cursor: null };
+const emptyProfile = { userId: null, posts: [], reels: [] };
+
+const showError = (error, fallback = "Something went wrong") =>
+  toast.error(error.response?.data?.message || fallback);
+
+const getPage = async (type, cursor) => {
+  const { data } = await axios.get("/api/post/feed", {
+    params: { type, limit: PAGE_SIZE, ...(cursor && { cursor }) },
+  });
+  return data;
+};
+
 export const PostContextProvider = ({ children }) => {
-  const [posts, setPosts] = useState([]);
-  const [reels, setReels] = useState([]);
+  const { user } = UserData();
+  const [feeds, setFeeds] = useState({ post: emptyFeed, reel: emptyFeed });
+  // Jis user ki profile khuli hai uske posts; feed paginated hai isliye usme sab nahi hote
+  const [profile, setProfile] = useState(emptyProfile);
   const [loading, setLoading] = useState(true);
-
-  async function fetchPosts() {
-    try {
-      const { data } = await axios.get("/api/post/all");
-
-      setPosts(data.posts);
-      setReels(data.reels);
-      setLoading(false);
-    } catch (error) {
-      console.log(error);
-      setLoading(false);
-    }
-  }
-
+  const [loadingMore, setLoadingMore] = useState(false);
   const [addLoading, setAddLoading] = useState(false);
 
-  // 🛠️ Parameters ka order main components ke sequence ke sath sync kar diya hai
+  const loadingMoreRef = useRef(false);
+  const pendingLikes = useRef(new Set());
+  const profileRequest = useRef(null);
+
+  // Ek hi post feed aur profile dono me ho sakti hai, isliye har jagah update karo
+  const mapLists = (mapList) => {
+    setFeeds((prev) => ({
+      post: { ...prev.post, items: mapList(prev.post.items) },
+      reel: { ...prev.reel, items: mapList(prev.reel.items) },
+    }));
+    setProfile((prev) => ({ ...prev, posts: mapList(prev.posts), reels: mapList(prev.reels) }));
+  };
+
+  const updatePost = (id, update) =>
+    mapLists((list) => list.map((post) => (post._id === id ? { ...post, ...update(post) } : post)));
+
+  const fetchPosts = useCallback(async () => {
+    try {
+      const [post, reel] = await Promise.all([getPage("post"), getPage("reel")]);
+      setFeeds({
+        post: { items: post.posts, cursor: post.nextCursor },
+        reel: { items: reel.posts, cursor: reel.nextCursor },
+      });
+    } catch (error) {
+      console.log(error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadMore = async (type) => {
+    const { cursor } = feeds[type];
+    if (!cursor || loadingMoreRef.current) return;
+
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const data = await getPage(type, cursor);
+      setFeeds((prev) => {
+        // Beech me feed refresh ho gaya ho toh ye purana page mat jodo
+        if (prev[type].cursor !== cursor) return prev;
+        return {
+          ...prev,
+          [type]: { items: [...prev[type].items, ...data.posts], cursor: data.nextCursor },
+        };
+      });
+    } catch (error) {
+      showError(error, "Could not load more posts");
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  };
+
+  const fetchUserPosts = useCallback(async (userId) => {
+    profileRequest.current = userId;
+    setProfile((prev) => (prev.userId === userId ? prev : { ...emptyProfile, userId }));
+    try {
+      const { data } = await axios.get("/api/post/user/" + userId);
+      // Jaldi se doosri profile khol di ho toh purana response ignore karo
+      if (profileRequest.current === userId) setProfile({ userId, ...data });
+    } catch (error) {
+      console.log(error);
+    }
+  }, []);
+
   async function addPost(formdata, setFile, setCaption, setFilePrev, type) {
     setAddLoading(true);
     try {
-      const { data } = await axios.post("/api/post/new?type=" + type, formdata, {
-        headers: {
-          "Content-Type": "multipart/form-data", // 👈 File uploads ke liye zaroori hai
-        },
-        withCredentials: true, // 👈 403 Forbidden/Unauthorized se bachne ke liye cookies enforce ki hain
-      });
+      const { data } = await axios.post("/api/post/new?type=" + type, formdata);
 
       toast.success(data.message);
-      fetchPosts();
+      setFeeds((prev) => ({
+        ...prev,
+        [type]: { ...prev[type], items: [data.post, ...prev[type].items] },
+      }));
       setFile("");
       setFilePrev("");
       setCaption("");
-      setAddLoading(false);
     } catch (error) {
-      console.log(error);
-      toast.error(error.response?.data?.message || "Something went wrong");
+      showError(error);
+    } finally {
       setAddLoading(false);
     }
   }
 
-  async function likePost(id) {
+  // Optimistic update: UI turant badalta hai, request fail ho toh wapas purani state
+  async function likePost(id, isLiked) {
+    if (pendingLikes.current.has(id)) return;
+    pendingLikes.current.add(id);
+
+    const setLiked = (liked) =>
+      updatePost(id, (post) => {
+        const others = post.likes.filter((userId) => userId !== user._id);
+        return { likes: liked ? [...others, user._id] : others };
+      });
+
+    setLiked(!isLiked);
     try {
       const { data } = await axios.post("/api/post/like/" + id);
-
-      toast.success(data.message);
-      fetchPosts();
+      setLiked(data.liked);
     } catch (error) {
-      toast.error(error.response?.data?.message || "Error liking post");
+      setLiked(isLiked);
+      showError(error, "Error liking post");
+    } finally {
+      pendingLikes.current.delete(id);
     }
   }
 
   async function addComment(id, comment, setComment, setShow) {
     try {
-      const { data } = await axios.post("/api/post/comment/" + id, {
-        comment,
-      });
-      toast.success(data.message);
-      fetchPosts();
+      const { data } = await axios.post("/api/post/comment/" + id, { comment });
+      updatePost(id, () => ({ comments: data.comments }));
       setComment("");
       setShow(false);
     } catch (error) {
-      toast.error(error.response?.data?.message || "Error adding comment");
-    }
-  }
-
-  async function deletePost(id) {
-    setLoading(true);
-    try {
-      const { data } = await axios.delete("/api/post/" + id);
-
-      toast.success(data.message);
-      fetchPosts();
-      setLoading(false);
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Error deleting post");
-      setLoading(false);
+      showError(error, "Error adding comment");
     }
   }
 
   async function deleteComment(id, commentId) {
     try {
-      const { data } = await axios.delete(
-        `/api/post/comment/${id}?commentId=${commentId}`
-      );
-
+      const { data } = await axios.delete(`/api/post/comment/${id}?commentId=${commentId}`);
       toast.success(data.message);
-      fetchPosts();
+      updatePost(id, (post) => ({ comments: post.comments.filter((c) => c._id !== commentId) }));
     } catch (error) {
-      toast.error(error.response?.data?.message || "Error deleting comment");
+      showError(error, "Error deleting comment");
+    }
+  }
+
+  async function editCaption(id, caption) {
+    try {
+      const { data } = await axios.put("/api/post/" + id, { caption });
+      toast.success(data.message);
+      updatePost(id, () => ({ caption }));
+      return true;
+    } catch (error) {
+      showError(error);
+      return false;
+    }
+  }
+
+  async function deletePost(id) {
+    try {
+      const { data } = await axios.delete("/api/post/" + id);
+      toast.success(data.message);
+      mapLists((list) => list.filter((post) => post._id !== id));
+    } catch (error) {
+      showError(error, "Error deleting post");
     }
   }
 
   useEffect(() => {
     fetchPosts();
-  }, []);
+  }, [fetchPosts]);
 
   return (
     <PostContext.Provider
       value={{
-        reels,
-        posts,
+        posts: feeds.post.items,
+        reels: feeds.reel.items,
+        hasMore: { post: Boolean(feeds.post.cursor), reel: Boolean(feeds.reel.cursor) },
+        loadMore,
+        loadingMore,
+        profile,
+        fetchUserPosts,
         addPost,
         likePost,
         addComment,
+        editCaption,
         loading,
         addLoading,
         fetchPosts,

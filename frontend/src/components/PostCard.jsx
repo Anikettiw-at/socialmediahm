@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { BsThreeDots } from "react-icons/bs";
 import { IoHeartOutline, IoHeartSharp, IoChatbubbleOutline, IoSend } from "react-icons/io5";
 import { UserData } from "../context/UserContext";
@@ -8,30 +8,21 @@ import { Link } from "react-router-dom";
 import { MdDelete, MdEdit } from "react-icons/md";
 import SimpleModal from "./SimpleModal";
 import { LoadingAnimation } from "./Loading";
-import toast from "react-hot-toast";
-import axios from "axios";
 import LikeModal from "./LikeModal";
 import { SocketData } from "../context/SocketContext";
 
 const PostCard = ({ type, value }) => {
-  const [isLike, setIsLike] = useState(false);
   const [show, setShow] = useState(false);
   const { user } = UserData();
-  const { likePost, addComment, deletePost, loading, fetchPosts } = PostData();
+  const { likePost, addComment, deletePost, editCaption } = PostData();
+  const isLike = Boolean(value?.likes?.includes(user?._id));
 
   const timeAgo = value?.createdAt
     ? formatDistanceToNow(new Date(value.createdAt), { addSuffix: true })
     : "";
 
-  useEffect(() => {
-    if (value?.likes && user?._id) {
-      setIsLike(value.likes.includes(user._id));
-    }
-  }, [value, user?._id]);
-
   const likeHandler = () => {
-    setIsLike(!isLike);
-    likePost(value._id);
+    likePost(value._id, isLike);
   };
 
   // Instagram-style double tap: only likes, never unlikes
@@ -55,8 +46,11 @@ const PostCard = ({ type, value }) => {
     setShowModal(false);
   };
 
-  const deleteHandler = () => {
-    deletePost(value._id);
+  const [deleting, setDeleting] = useState(false);
+  const deleteHandler = async () => {
+    setDeleting(true);
+    await deletePost(value._id);
+    setDeleting(false);
   };
 
   const [showInput, setShowInput] = useState(false);
@@ -70,16 +64,9 @@ const PostCard = ({ type, value }) => {
 
   async function updateCaption() {
     setCaptionLoading(true);
-    try {
-      const { data } = await axios.put("/api/post/" + value._id, { caption });
-      toast.success(data.message);
-      fetchPosts();
-      setShowInput(false);
-      setCaptionLoading(false);
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Something went wrong");
-      setCaptionLoading(false);
-    }
+    const saved = await editCaption(value._id, caption.trim());
+    setCaptionLoading(false);
+    if (saved) setShowInput(false);
   }
 
   const [open, setOpen] = useState(false);
@@ -102,8 +89,8 @@ const PostCard = ({ type, value }) => {
           <button onClick={editHandler} className="btn-secondary w-full justify-start">
             <MdEdit className="w-4 h-4" /> Edit caption
           </button>
-          <button onClick={deleteHandler} className="btn-danger w-full justify-start" disabled={loading}>
-            {loading ? (
+          <button onClick={deleteHandler} className="btn-danger w-full justify-start" disabled={deleting}>
+            {deleting ? (
               <LoadingAnimation />
             ) : (
               <>

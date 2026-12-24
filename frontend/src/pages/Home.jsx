@@ -1,13 +1,14 @@
 import React from "react";
 import AddPost from "../components/AddPost";
 import PostCard from "../components/PostCard";
+import InfiniteScroll from "../components/InfiniteScroll";
 import PostSkeleton from "../components/PostSkeleton";
 import RightSidebar from "../components/RightSidebar";
 import { PostData } from "../context/PostContext";
 import { FaRegNewspaper } from "react-icons/fa6";
 
 const Home = () => {
-  const { posts, loading } = PostData();
+  const { posts, loading, hasMore, loadMore } = PostData();
 
   return (
     <div className="px-3 sm:px-4 py-5 sm:py-8">
@@ -26,7 +27,17 @@ const Home = () => {
               <PostSkeleton />
             </>
           ) : posts && posts.length > 0 ? (
-            posts.map((e) => <PostCard key={e._id} value={e} type={"post"} />)
+            <>
+              {posts.map((e) => (
+                <PostCard key={e._id} value={e} type={"post"} />
+              ))}
+              {hasMore.post && (
+                // key badalne se observer naye page ke baad dobara check karta hai
+                <InfiniteScroll key={posts.length} onReachEnd={() => loadMore("post")}>
+                  <PostSkeleton />
+                </InfiniteScroll>
+              )}
+            </>
           ) : (
             <div className="card border-dashed py-16 text-center">
               <div className="w-14 h-14 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center mx-auto mb-4">

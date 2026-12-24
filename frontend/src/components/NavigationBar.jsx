@@ -3,9 +3,11 @@ import { NavLink } from "react-router-dom";
 import { AiOutlineHome, AiFillHome } from "react-icons/ai";
 import { BsCameraReelsFill, BsCameraReels } from "react-icons/bs";
 import { IoSearch, IoSearchOutline } from "react-icons/io5";
+import { IoNotifications, IoNotificationsOutline } from "react-icons/io5";
 import { IoChatbubbleEllipses, IoChatbubbleEllipsesOutline } from "react-icons/io5";
 import { RiAccountCircleFill, RiAccountCircleLine } from "react-icons/ri";
 import { UserData } from "../context/UserContext";
+import { NotificationData } from "../context/NotificationContext";
 import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
 
@@ -14,11 +16,20 @@ const links = [
   { to: "/reels", label: "Reels", icon: BsCameraReels, activeIcon: BsCameraReelsFill },
   { to: "/search", label: "Search", icon: IoSearchOutline, activeIcon: IoSearch },
   { to: "/chat", label: "Messages", icon: IoChatbubbleEllipsesOutline, activeIcon: IoChatbubbleEllipses },
+  { to: "/notifications", label: "Notifications", icon: IoNotificationsOutline, activeIcon: IoNotifications },
   { to: "/account", label: "Profile", icon: RiAccountCircleLine, activeIcon: RiAccountCircleFill },
 ];
 
+const Badge = ({ count }) =>
+  count > 0 && (
+    <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-[18px] text-center">
+      {count > 9 ? "9+" : count}
+    </span>
+  );
+
 const NavigationBar = () => {
   const { user } = UserData();
+  const { unreadCount } = NotificationData();
 
   return (
     <>
@@ -50,8 +61,9 @@ const NavigationBar = () => {
             >
               {({ isActive }) => (
                 <>
-                  <span className="text-[22px] transition-transform group-hover:scale-110">
+                  <span className="relative text-[22px] transition-transform group-hover:scale-110">
                     {isActive ? <ActiveIcon /> : <Icon />}
+                    {to === "/notifications" && <Badge count={unreadCount} />}
                   </span>
                   <span className="hidden lg:inline">{label}</span>
                 </>
@@ -113,8 +125,9 @@ const NavigationBar = () => {
             >
               {({ isActive }) => (
                 <>
-                  <span className={`text-2xl transition-transform ${isActive ? "scale-110" : ""}`}>
+                  <span className={`relative text-2xl transition-transform ${isActive ? "scale-110" : ""}`}>
                     {isActive ? <ActiveIcon /> : <Icon />}
+                    {to === "/notifications" && <Badge count={unreadCount} />}
                   </span>
                   <span className={`h-1 w-1 rounded-full ${isActive ? "bg-brand-600" : "bg-transparent"}`} />
                 </>

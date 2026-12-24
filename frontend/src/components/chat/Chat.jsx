@@ -8,6 +8,7 @@ const Chat = ({ chat, setSelectedChat, isOnline, isSelected }) => {
   const user = chat.users[0];
 
   const latestText = chat.latestMessage?.text || "";
+  const unread = isSelected ? 0 : chat.unreadCount || 0;
   const isOwnLatest = loggedInUser?._id === chat.latestMessage?.sender;
 
   return (
@@ -28,11 +29,17 @@ const Chat = ({ chat, setSelectedChat, isOnline, isSelected }) => {
         <p className={`text-sm font-bold truncate ${isSelected ? "text-brand-700" : "text-slate-900"}`}>
           {user.name}
         </p>
-        <p className="text-xs text-slate-500 truncate">
+        <p className={`text-xs truncate ${unread ? "font-bold text-slate-800" : "text-slate-500"}`}>
           {isOwnLatest && <span className="text-slate-400">You: </span>}
           {latestText || "No messages yet"}
         </p>
       </div>
+
+      {unread > 0 && (
+        <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-brand-600 text-white text-[11px] font-bold leading-5 text-center">
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
     </button>
   );
 };

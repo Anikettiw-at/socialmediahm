@@ -12,7 +12,7 @@ import { IoChatbubbleEllipsesOutline, IoPersonAdd, IoPersonRemove } from "react-
 const UserAccount = ({ user: loggedInUser }) => {
   const navigate = useNavigate();
 
-  const { posts, reels } = PostData();
+  const { profile, fetchUserPosts } = PostData();
 
   const [user, setUser] = useState(null);
 
@@ -34,10 +34,10 @@ const UserAccount = ({ user: loggedInUser }) => {
 
   useEffect(() => {
     fetchUser();
-  }, [params.id]);
+    fetchUserPosts(params.id);
+  }, [params.id, fetchUserPosts]);
 
-  const myPosts = posts && user ? posts.filter((post) => post.owner._id === user._id) : [];
-  const myReels = reels && user ? reels.filter((reel) => reel.owner._id === user._id) : [];
+  const { posts: myPosts, reels: myReels } = profile;
 
   const [followed, setFollowed] = useState(false);
 

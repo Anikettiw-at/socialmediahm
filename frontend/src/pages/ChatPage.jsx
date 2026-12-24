@@ -19,6 +19,8 @@ const ChatPage = ({ user }) => {
   // Socket handler me hamesha latest chats dikhe (stale closure se bachne ke liye)
   const chatsRef = useRef(chats);
   chatsRef.current = chats;
+  const selectedIdRef = useRef(null);
+  selectedIdRef.current = selectedChat?._id;
 
   async function fetchAllUsers() {
     try {
@@ -87,7 +89,12 @@ const ChatPage = ({ user }) => {
       setChats((prev) =>
         prev.map((chat) =>
           chat._id === message.chatId
-            ? { ...chat, latestMessage: { text: message.text, sender: message.sender } }
+            ? {
+                ...chat,
+                latestMessage: { text: message.text, sender: message.sender },
+                unreadCount:
+                  selectedIdRef.current === chat._id ? 0 : (chat.unreadCount || 0) + 1,
+              }
             : chat
         )
       );
