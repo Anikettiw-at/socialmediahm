@@ -83,6 +83,8 @@ Create an account (any email works) and start posting, following and chatting.
 | ❤️ | **Likes & comments** | Like or unlike posts (or double-tap the photo), see who liked them, add and delete comments |
 | 👥 | **Follow system** | Follow or unfollow users and view follower and following lists |
 | 💬 | **Real-time chat** | One-to-one messaging over Socket.io with timestamps and live online status |
+| 👨‍👩‍👧 | **Group chats** | Create a group, rename it, add or remove members, or leave. Messages arrive live and show who sent them |
+| 🔔 | **Real-time notifications** | Follows, likes, comments and group invites arrive instantly, with an unread badge and full history |
 | 🟢 | **Online presence** | Green dot on avatars of users who are currently online |
 | ✨ | **AI caption generator** | Enter a topic and Google Gemini writes a ready-to-post caption (rate-limited to 5 per minute per user) |
 | 🔎 | **Discover people** | Search users by name and get "Suggested for you" recommendations |
@@ -96,6 +98,8 @@ Create an account (any email works) and start posting, following and chatting.
 
 **Backend:** Node.js, Express, MongoDB with Mongoose, Socket.io, JWT, bcrypt, Multer and DataURI, Cloudinary for media storage, Google Generative AI (Gemini)
 
+**Testing:** Node.js test runner, Supertest and in-memory MongoDB, run on every push with GitHub Actions
+
 **Deployment:** Vercel
 
 ## 📁 Project structure
@@ -103,14 +107,17 @@ Create an account (any email works) and start posting, following and chatting.
 ```
 Mern-Social-master/
 ├── backend/
-│   ├── controllers/     # auth, user, post and message logic
+│   ├── config/          # loads .env
+│   ├── controllers/     # auth, user, post, message, group and notification logic
 │   ├── database/        # MongoDB connection
 │   ├── middlewares/     # isAuth (JWT), multer uploads, rate limiter
-│   ├── models/          # User, Post, Chat, Messages
-│   ├── routes/          # /api/auth, /api/user, /api/post, /api/messages, /api/ai
+│   ├── models/          # User, Post, Chat, Messages, Notification
+│   ├── routes/          # /api/auth, /api/user, /api/post, /api/messages, /api/notifications, /api/ai
 │   ├── socket/          # Socket.io server and online-users map
-│   ├── utils/           # token generation, CORS whitelist, helpers
-│   └── index.js         # Express app entry point
+│   ├── tests/           # API and socket tests
+│   ├── utils/           # token generation, CORS whitelist, notifications, helpers
+│   ├── app.js           # Express app setup
+│   └── index.js         # starts the server
 ├── frontend/
 │   └── src/
 │       ├── components/  # PostCard, AddPost, NavigationBar, modals, chat UI
@@ -180,7 +187,15 @@ npm run dev --prefix frontend
 
 Then open http://localhost:5173.
 
-### 5. Production build
+### 5. Run the tests
+
+```bash
+npm test
+```
+
+The tests use an in-memory MongoDB, which is downloaded on the first run. To use your own database server instead, set `TEST_MONGO_URL`.
+
+### 6. Production build
 
 ```bash
 npm run build
@@ -208,6 +223,12 @@ npm run build
 | POST / DELETE | `/api/post/comment/:id` | Add or delete a comment |
 | GET | `/api/messages/chats` | Your conversations |
 | GET / POST | `/api/messages/:id`, `/api/messages` | Read or send messages |
+| POST | `/api/messages/group` | Create a group (name and member ids) |
+| GET, POST, PUT | `/api/messages/group/:id` | Read messages, send a message, rename (admin) |
+| POST | `/api/messages/group/:id/members` | Add a member (admin) |
+| DELETE | `/api/messages/group/:id/members/:userId` | Remove a member (admin) or leave |
+| GET | `/api/notifications?before=` | Notifications, 20 per page |
+| PUT | `/api/notifications/read` | Mark all as read |
 | POST | `/api/ai/generate-post` | Generate a caption with Gemini |
 
 ## 🔒 Security
