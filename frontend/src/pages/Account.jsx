@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { UserData } from "../context/UserContext";
 import { PostData } from "../context/PostContext";
 import Modal from "../components/Modal";
@@ -7,13 +7,13 @@ import axios from "axios";
 import { Loading, LoadingAnimation } from "../components/Loading";
 import { ProfileHeader, ProfileContent } from "../components/ProfileLayout";
 import { MdEdit, MdLogout, MdLockOutline } from "react-icons/md";
-import { IoCamera, IoCheckmark, IoClose } from "react-icons/io5";
+import { IoBookmarkOutline, IoCamera, IoCheckmark, IoClose } from "react-icons/io5";
 import toast from "react-hot-toast";
 
 const Account = ({ user }) => {
   const navigate = useNavigate();
 
-  const { logoutUser, updateProfilePic, updateProfileName } = UserData();
+  const { logoutUser, updateProfilePic, updateProfileName, updateBio } = UserData();
 
   const { profile, fetchUserPosts, loading } = PostData();
 
@@ -64,6 +64,16 @@ const Account = ({ user }) => {
 
   const UpdateName = () => {
     updateProfileName(user._id, name, setShowInput);
+  };
+
+  const [bio, setBio] = useState(null); // null matlab edit nahi ho raha
+  const [bioSaving, setBioSaving] = useState(false);
+
+  const saveBio = async (e) => {
+    e.preventDefault();
+    setBioSaving(true);
+    if (await updateBio(bio)) setBio(null);
+    setBioSaving(false);
   };
 
   const [showUpdatePass, setShowUpdatePass] = useState(false);
@@ -151,8 +161,45 @@ const Account = ({ user }) => {
               </h1>
             )
           }
+          bioSlot={
+            bio === null ? (
+              <button
+                onClick={() => setBio(user.bio || "")}
+                className="mt-4 text-left text-sm text-slate-700 whitespace-pre-line break-words hover:text-brand-600 transition-colors"
+              >
+                {user.bio || "Add a bio"}
+                <MdEdit className="inline ml-1.5 w-3.5 h-3.5 text-slate-400" aria-label="Edit bio" />
+              </button>
+            ) : (
+              <form onSubmit={saveBio} className="mt-4">
+                <textarea
+                  className="input resize-none"
+                  rows="3"
+                  maxLength={160}
+                  aria-label="Bio"
+                  placeholder="Tell people about yourself"
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  autoFocus
+                />
+                <div className="flex items-center justify-end gap-2 mt-2">
+                  <span className="mr-auto text-xs text-slate-400">{bio.length}/160</span>
+                  <button type="button" onClick={() => setBio(null)} className="btn-secondary py-2">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={bioSaving} className="btn-primary py-2">
+                    {bioSaving ? <LoadingAnimation /> : "Save"}
+                  </button>
+                </div>
+              </form>
+            )
+          }
           actions={
             <>
+              <Link to="/saved" className="btn-outline">
+                <IoBookmarkOutline className="w-4 h-4" />
+                <span>Saved</span>
+              </Link>
               <button onClick={() => setShowUpdatePass(!showUpdatePass)} className="btn-outline">
                 <MdLockOutline className="w-4 h-4" />
                 <span>Password</span>

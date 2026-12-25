@@ -18,7 +18,7 @@ const icons = {
 const linkFor = (n) => {
   if (n.type === "group") return "/chat";
   if (n.type === "follow") return `/user/${n.sender?._id}`;
-  return "/account";
+  return n.post ? `/post/${n.post._id}` : "/account";
 };
 
 const NotificationRow = ({ notification: n }) => {

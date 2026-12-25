@@ -31,7 +31,7 @@ const caption = z
 
 export const registerSchema = z.object({
   name: text("Name", 50),
-  email: z.string({ error: "Email is required" }).trim().pipe(z.email("Please give a valid email")),
+  email: z.string({ error: "Email is required" }).trim().toLowerCase().pipe(z.email("Please give a valid email")),
   password: newPassword,
   gender: z.enum(["male", "female"], { error: "Please select a gender" }),
 });
@@ -42,7 +42,14 @@ export const loginSchema = z.object({
   password: z.string({ error: "Password is required" }).min(1, "Password is required"),
 });
 
-export const updateProfileSchema = z.object({ name: text("Name", 50).optional() });
+export const updateProfileSchema = z.object({
+  name: text("Name", 50).optional(),
+  bio: z
+    .string({ error: "Bio must be text" })
+    .trim()
+    .max(160, "Bio must be under 160 characters")
+    .optional(),
+});
 
 export const updatePasswordSchema = z.object({
   oldPassword: z.string({ error: "Please give old password" }).min(1, "Please give old password"),

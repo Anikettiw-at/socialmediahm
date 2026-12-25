@@ -1,26 +1,12 @@
-import jwt from "jsonwebtoken";
-import { User } from "../models/userModel.js";
+import { userFromToken } from "../utils/session.js";
+import TryCatch from "../utils/Trycatch.js";
 
-export const isAuth = async (req, res, next) => {
-  const token = req.cookies.token;
-
+export const isAuth = TryCatch(async (req, res, next) => {
+  const { token } = req.cookies;
   if (!token) return res.status(401).json({ message: "Please Login" });
 
-  let decodedData;
-  try {
-    decodedData = jwt.verify(token, process.env.JWT_SEC);
-  } catch (error) {
-    // Invalid ya expired token client ki problem hai, server error nahi
-    return res.status(401).json({ message: "Session expired, please login" });
-  }
+  req.user = await userFromToken(token);
+  if (!req.user) return res.status(401).json({ message: "Session expired, please login" });
 
-  try {
-    req.user = await User.findById(decodedData.id);
-
-    if (!req.user) return res.status(401).json({ message: "Please Login" });
-
-    next();
-  } catch (error) {
-    next(error);
-  }
-};
+  next();
+});

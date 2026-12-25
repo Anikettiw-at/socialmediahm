@@ -8,8 +8,8 @@ export const cookieOptions = {
   sameSite: "none", // Cross-origin (Vercel se Render) cookie allow karne ke liye
 };
 
-const generateToken = (id, res) => {
-  const token = jwt.sign({ id }, process.env.JWT_SEC, {
+const generateToken = (user, res) => {
+  const token = jwt.sign({ id: user._id, v: user.tokenVersion || 0 }, process.env.JWT_SEC, {
     expiresIn: "15d",
   });
 

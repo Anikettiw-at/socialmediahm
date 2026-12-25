@@ -25,7 +25,7 @@ router.post("/generate-post", isAuth, rateLimit({ windowMs: 60 * 1000, max: 5 })
 
     res.json({ post: generatedText });
   } catch (err) {
-    console.error("AI generation error:", err.message);
+    req.log.error({ err }, "AI generation error");
     res.status(500).json({ error: "Failed to generate post" });
   }
 });

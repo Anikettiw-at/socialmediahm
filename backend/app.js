@@ -3,10 +3,15 @@ import express from "express";
 import cloudinary from "cloudinary";
 import cookieParser from "cookie-parser";
 import cors from "cors";
+import compression from "compression";
+import { randomUUID } from "node:crypto";
+import pinoHttp from "pino-http";
 import helmet from "helmet";
 import mongoose from "mongoose";
 import { app, server, io } from "./socket/socket.js";
 import { corsOrigin } from "./utils/allowedOrigins.js";
+import { logger } from "./utils/logger.js";
+import rateLimit from "./middlewares/rateLimit.js";
 import { errorHandler, notFound } from "./middlewares/errorHandler.js";
 
 import userRoutes from "./routes/userRoutes.js";
@@ -25,7 +30,26 @@ cloudinary.v2.config({
 // Render ek proxy ke peeche hai: iske bina har user ka req.ip same dikhta aur rate limit sab pe lagti
 app.set("trust proxy", 1);
 
+// Har request ko id milti hai: user "requestId" bataye toh wahi log line mil jati hai.
+// Headers log nahi hote, warna login cookie logs me chali jati
+app.use(
+  pinoHttp({
+    logger,
+    genReqId: (req, res) => {
+      const id = randomUUID();
+      res.setHeader("X-Request-Id", id);
+      return id;
+    },
+    autoLogging: { ignore: (req) => req.url === "/api/health" },
+    serializers: {
+      req: ({ id, method, url }) => ({ id, method, url }),
+      res: ({ statusCode }) => ({ statusCode }),
+    },
+  })
+);
+
 app.use(helmet());
+app.use(compression());
 
 // CORS: sirf whitelisted frontends (utils/allowedOrigins.js)
 app.use(
@@ -40,6 +64,9 @@ app.use(
 // Body parsing routes se pehle hona chahiye
 app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
+
+// Poore API pe ek badi limit; login, posts, messages waghera pe alag se choti limits hain
+app.use("/api", rateLimit({ windowMs: 60 * 1000, max: 600 }));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/user", userRoutes);

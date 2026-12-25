@@ -3,6 +3,7 @@ import { Chat } from "../models/ChatModel.js";
 import { Messages } from "../models/Messages.js";
 import { User } from "../models/userModel.js";
 import { io } from "../socket/socket.js";
+import { getMessagePage } from "../utils/messagePage.js";
 import { formatChat } from "../utils/formatChat.js";
 import { notify, removeNotifications } from "../utils/notify.js";
 import TryCatch from "../utils/Trycatch.js";
@@ -83,10 +84,8 @@ export const getGroupMessages = TryCatch(async (req, res) => {
   const group = await findMyGroup(req, res);
   if (!group) return;
 
-  const messages = await Messages.find({ chatId: group._id }).populate(
-    "sender",
-    "name profilePic"
-  );
+  const messages = await getMessagePage(group._id, req.query.before);
+  await Messages.populate(messages, { path: "sender", select: "name profilePic" });
 
   res.json(messages);
 });

@@ -4,6 +4,11 @@ import toast, { Toaster } from "react-hot-toast";
 
 const UserContext = createContext();
 
+// Shared link (/post/...) se login page khula ho toh login ke baad wahi page dikhe
+const goHome = (navigate) => {
+  if (["/login", "/register"].includes(window.location.pathname)) navigate("/");
+};
+
 export const UserContextProvider = ({ children }) => {
   const [user, setUser] = useState([]);
   const [isAuth, setIsAuth] = useState(false);
@@ -17,7 +22,7 @@ export const UserContextProvider = ({ children }) => {
       toast.success(data.message);
       setIsAuth(true);
       setUser(data.user);
-      navigate("/");
+      goHome(navigate);
       setLoading(false);
       fetchPosts();
     } catch (error) {
@@ -37,7 +42,7 @@ export const UserContextProvider = ({ children }) => {
       toast.success(data.message);
       setIsAuth(true);
       setUser(data.user);
-      navigate("/");
+      goHome(navigate);
       setLoading(false);
       fetchPosts();
     } catch (error) {
@@ -96,6 +101,16 @@ export const UserContextProvider = ({ children }) => {
       toast.error(error.response?.data?.message || "Something went wrong");
     }
   }
+  async function updateBio(bio) {
+    try {
+      await axios.put("/api/user/" + user._id, { bio });
+      await fetchUser();
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Something went wrong");
+      return false;
+    }
+  }
   async function updateProfileName(id, name, setShowInput) {
     try {
       const { data } = await axios.put("/api/user/" + id, { name });
@@ -125,6 +140,7 @@ export const UserContextProvider = ({ children }) => {
         fetchUser,
         updateProfilePic,
         updateProfileName,
+        updateBio,
       }}
     >
       {children}

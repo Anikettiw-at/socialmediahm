@@ -1,20 +1,22 @@
 import React, { useState } from "react";
+import toast from "react-hot-toast";
 import { BsThreeDots } from "react-icons/bs";
-import { IoHeartOutline, IoHeartSharp, IoChatbubbleOutline, IoSend } from "react-icons/io5";
+import { IoHeartOutline, IoHeartSharp, IoChatbubbleOutline, IoSend, IoBookmark, IoBookmarkOutline, IoShareSocialOutline } from "react-icons/io5";
 import { UserData } from "../context/UserContext";
 import { PostData } from "../context/PostContext";
 import { formatDistanceToNow } from "date-fns";
 import { Link } from "react-router-dom";
 import { MdDelete, MdEdit } from "react-icons/md";
+import Caption from "./Caption";
 import SimpleModal from "./SimpleModal";
 import { LoadingAnimation } from "./Loading";
 import LikeModal from "./LikeModal";
 import { SocketData } from "../context/SocketContext";
 
-const PostCard = ({ type, value }) => {
+const PostCard = ({ type, value, autoPlay = true }) => {
   const [show, setShow] = useState(false);
   const { user } = UserData();
-  const { likePost, addComment, deletePost, editCaption } = PostData();
+  const { likePost, savePost, addComment, deletePost, editCaption } = PostData();
   const isLike = Boolean(value?.likes?.includes(user?._id));
 
   const timeAgo = value?.createdAt
@@ -23,6 +25,21 @@ const PostCard = ({ type, value }) => {
 
   const likeHandler = () => {
     likePost(value._id, isLike);
+  };
+
+  const isSaved = Boolean(user?.savedPosts?.includes(value?._id));
+
+  const shareHandler = async () => {
+    const url = `${window.location.origin}/post/${value._id}`;
+    try {
+      // Phone pe share sheet, desktop pe link copy
+      if (navigator.share) return await navigator.share({ title: `Post by ${value.owner?.name}`, url });
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copied");
+    } catch (error) {
+      // User ne share sheet band ki toh ye error nahi hai
+      if (error.name !== "AbortError") toast.error("Could not share this post");
+    }
   };
 
   // Instagram-style double tap: only likes, never unlikes
@@ -105,8 +122,8 @@ const PostCard = ({ type, value }) => {
 
       {/* HEADER */}
       <div className="flex items-center justify-between px-4 sm:px-5 pt-4">
-        <Link className="flex items-center gap-3 group min-w-0" to={`/user/${value.owner?._id}`}>
-          <div className="relative shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link className="relative shrink-0" to={`/user/${value.owner?._id}`} aria-label={value.owner?.name}>
             <img
               src={value.owner?.profilePic?.url}
               alt=""
@@ -115,14 +132,19 @@ const PostCard = ({ type, value }) => {
             {onlineUsers?.includes(value.owner?._id) && (
               <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 rounded-full border-2 border-surface"></span>
             )}
-          </div>
+          </Link>
           <div className="min-w-0">
-            <p className="text-sm font-bold text-slate-900 group-hover:text-brand-600 transition-colors truncate">
+            <Link
+              to={`/user/${value.owner?._id}`}
+              className="block text-sm font-bold text-slate-900 hover:text-brand-600 transition-colors truncate"
+            >
               {value.owner?.name}
-            </p>
-            <p className="text-xs text-slate-400">{timeAgo}</p>
+            </Link>
+            <Link to={`/post/${value._id}`} className="text-xs text-slate-400 hover:underline">
+              {timeAgo}
+            </Link>
           </div>
-        </Link>
+        </div>
 
         {value.owner?._id === user._id && (
           <button
@@ -157,11 +179,7 @@ const PostCard = ({ type, value }) => {
             </div>
           </div>
         ) : (
-          value.caption && (
-            <p className="text-[15px] text-slate-700 leading-relaxed whitespace-pre-line break-words">
-              {value.caption}
-            </p>
-          )
+          value.caption && <Caption text={value.caption} />
         )}
       </div>
 
@@ -179,7 +197,7 @@ const PostCard = ({ type, value }) => {
           <video
             src={value.post?.url}
             className="w-full max-h-[70vh] object-contain aspect-[9/16]"
-            autoPlay
+            autoPlay={autoPlay}
             loop
             playsInline
             controls
@@ -207,6 +225,22 @@ const PostCard = ({ type, value }) => {
           className="p-2 rounded-full text-2xl text-slate-600 hover:text-brand-600 hover:bg-brand-50 transition-all"
         >
           <IoChatbubbleOutline />
+        </button>
+        <button
+          onClick={shareHandler}
+          aria-label="Share"
+          className="p-2 rounded-full text-2xl text-slate-600 hover:text-brand-600 hover:bg-brand-50 transition-all"
+        >
+          <IoShareSocialOutline />
+        </button>
+        <button
+          onClick={() => savePost(value._id)}
+          aria-label={isSaved ? "Remove from saved" : "Save"}
+          className={`ml-auto p-2 rounded-full text-2xl transition-all active:scale-75 hover:bg-brand-50 ${
+            isSaved ? "text-brand-600" : "text-slate-600 hover:text-brand-600"
+          }`}
+        >
+          {isSaved ? <IoBookmark /> : <IoBookmarkOutline />}
         </button>
       </div>
 

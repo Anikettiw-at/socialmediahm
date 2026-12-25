@@ -27,7 +27,15 @@ export const SocketContextProvider = ({ children }) => {
       setOnlineUsers(users);
     });
 
+    // Password badalne pe server saare sockets kaat deta hai, aur tab socket.io khud wapas
+    // nahi judta. Naye cookie se ye device jud jata hai; logout ho chuke devices reject hote hain
+    let retry;
+    socketInstance.on("disconnect", (reason) => {
+      if (reason === "io server disconnect") retry = setTimeout(() => socketInstance.connect(), 1000);
+    });
+
     return () => {
+      clearTimeout(retry);
       if (socketInstance) {
         socketInstance.close();
       }

@@ -9,7 +9,7 @@ export const paginate = async (model, filter, { cursor, limit }, populate) => {
   const query = { ...filter };
   if (cursor) {
     if (!mongoose.isValidObjectId(cursor)) throw new HttpError(400, "Invalid cursor");
-    query._id = { $lt: cursor };
+    query._id = { ...filter._id, $lt: cursor };
   }
 
   // Ek extra item mangao: mil gaya matlab agla page hai

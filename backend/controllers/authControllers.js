@@ -40,7 +40,7 @@ export const registerUser = TryCatch(async (req, res) => {
     },
   });
 
-  generateToken(user._id, res);
+  generateToken(user, res);
 
   res.status(201).json({
     message: "User Registered",
@@ -51,7 +51,9 @@ export const registerUser = TryCatch(async (req, res) => {
 export const loginUser = TryCatch(async (req, res) => {
   const { email, password } = req.body;
 
-  const user = await User.findOne({ email });
+  // Naye accounts ka email lowercase save hota hai, purano ka jaisa likha tha waisa
+  const matches = await User.find({ email: { $in: [email, email.toLowerCase()] } });
+  const user = matches.find((match) => match.email === email) || matches[0];
 
   if (!user)
     return res.status(400).json({
@@ -65,7 +67,7 @@ export const loginUser = TryCatch(async (req, res) => {
       message: "Invalid Credentials",
     });
 
-  generateToken(user._id, res);
+  generateToken(user, res);
 
   res.json({
     message: "User Logged in",

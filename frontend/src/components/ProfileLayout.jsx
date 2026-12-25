@@ -4,7 +4,7 @@ import PostCard from "./PostCard";
 import ReelViewer from "./ReelViewer";
 
 // Cover + avatar + stats card shared by own profile and other users' profiles
-export const ProfileHeader = ({ user, avatarSlot, nameSlot, isOnline, postsCount, onFollowers, onFollowings, actions }) => {
+export const ProfileHeader = ({ user, avatarSlot, nameSlot, bioSlot, isOnline, postsCount, onFollowers, onFollowings, actions }) => {
   return (
     <div className="card overflow-hidden">
       <div className="h-28 sm:h-36 bg-gradient-to-r from-brand-600 via-brand-500 to-fuchsia-500 relative">
@@ -31,14 +31,20 @@ export const ProfileHeader = ({ user, avatarSlot, nameSlot, isOnline, postsCount
               <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight truncate">{user.name}</h1>
             )}
             <p className="text-sm text-slate-500 truncate">
-              {user.email}
-              {user.gender && <span className="capitalize"> · {user.gender}</span>}
+              {/* Email sirf apni profile pe aata hai */}
+              {user.email && <span>{user.email} · </span>}
+              <span className="capitalize">{user.gender}</span>
               {isOnline && <span className="text-emerald-600 font-semibold"> · Online</span>}
             </p>
           </div>
 
-          {actions && <div className="flex gap-2 sm:pb-1">{actions}</div>}
+          {actions && <div className="flex flex-wrap gap-2 sm:pb-1">{actions}</div>}
         </div>
+
+        {bioSlot ||
+          (user.bio && (
+            <p className="mt-4 text-sm text-slate-700 whitespace-pre-line break-words">{user.bio}</p>
+          ))}
 
         <div className="mt-6 grid grid-cols-3 rounded-xl bg-slate-50 border border-slate-100 divide-x divide-slate-200/70">
           <Stat value={postsCount} label="Posts" />

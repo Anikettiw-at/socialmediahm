@@ -1,7 +1,8 @@
 import axios from "axios";
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { LoadingAnimation } from "../components/Loading";
+import TrendingTags from "../components/TrendingTags";
 import { IoSearchOutline, IoChevronForward } from "react-icons/io5";
 import { FaUserFriends } from "react-icons/fa";
 
@@ -11,8 +12,12 @@ const Search = () => {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
 
+  const navigate = useNavigate();
+
   async function fetchUsers(e) {
     e?.preventDefault();
+    const tag = search.trim().match(/^#([\p{L}\p{N}\p{M}_]+)$/u)?.[1];
+    if (tag) return navigate(`/tag/${encodeURIComponent(tag.toLowerCase())}`);
     if (!search.trim()) return; // Khali search rokne ke liye
     setLoading(true);
     try {
@@ -40,7 +45,7 @@ const Search = () => {
             <input
               type="text"
               className="w-full pl-11 pr-3 py-2.5 text-sm bg-transparent text-slate-800 placeholder-slate-400 focus:outline-none"
-              placeholder="Search by name…"
+              placeholder="Search by name or #hashtag…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -88,6 +93,8 @@ const Search = () => {
             </p>
           </div>
         )}
+
+        {!searched && <TrendingTags />}
       </div>
     </div>
   );

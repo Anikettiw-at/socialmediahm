@@ -5,6 +5,7 @@ import request from "supertest";
 import { io as connect } from "socket.io-client";
 
 process.env.JWT_SEC = "test-secret";
+process.env.LOG_LEVEL = "silent";
 
 // JWT_SEC set hone ke baad hi app load karo
 const { app, server, io } = await import("../app.js");

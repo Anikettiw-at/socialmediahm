@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChatData } from "../../context/ChatContext";
 import { UserData } from "../../context/UserContext";
 import axios from "axios";
+import toast from "react-hot-toast";
 import { LoadingAnimation } from "../Loading";
 import Message from "./Message";
 import MessageInput from "./MessageInput";
@@ -12,12 +13,18 @@ import GroupAvatar from "./GroupAvatar";
 import GroupInfoModal from "./GroupInfoModal";
 import { groupUrl, senderId } from "../../utils/chat";
 
+const PAGE_SIZE = 50; // backend/utils/messagePage.js ke barabar
+
 const MessageContainer = ({ selectedChat, isOnline, onlineCount, onBack }) => {
   const [messages, setMessages] = useState([]);
   const { user } = UserData();
   const [loading, setLoading] = useState(false);
   const { socket } = SocketData();
   const messageContainerRef = useRef(null);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  // Purane messages upar judne se pehle neeche tak kitni height thi
+  const keepFromBottom = useRef(null);
   const [showInfo, setShowInfo] = useState(false);
   const { setChats } = ChatData();
   const [isTyping, setIsTyping] = useState(false);
@@ -88,13 +95,18 @@ const MessageContainer = ({ selectedChat, isOnline, onlineCount, onBack }) => {
     // Jaldi chat badlo toh pichli chat ka late response nayi chat me na dikhe
     let active = true;
     setMessages([]);
+    setHasOlder(false);
     setShowInfo(false);
     setLoading(true);
     markSeen();
 
     axios
       .get(messagesUrl)
-      .then(({ data }) => active && setMessages(data))
+      .then(({ data }) => {
+        if (!active) return;
+        setMessages(data);
+        setHasOlder(data.length === PAGE_SIZE);
+      })
       .catch((error) => console.log(error))
       .finally(() => active && setLoading(false));
 
@@ -103,12 +115,33 @@ const MessageContainer = ({ selectedChat, isOnline, onlineCount, onBack }) => {
     };
   }, [messagesUrl]);
 
-  useEffect(() => {
-    if (messageContainerRef.current) {
-      messageContainerRef.current.scrollTop =
-        messageContainerRef.current.scrollHeight;
+  const messagesUrlRef = useRef(messagesUrl);
+  messagesUrlRef.current = messagesUrl;
+
+  const loadOlder = async () => {
+    setLoadingOlder(true);
+    try {
+      const { data } = await axios.get(messagesUrl, { params: { before: messages[0]._id } });
+      // Beech me chat badal di ho toh ye messages nayi chat me mat jodo
+      if (messagesUrlRef.current !== messagesUrl) return;
+      const box = messageContainerRef.current;
+      if (box) keepFromBottom.current = box.scrollHeight - box.scrollTop;
+      setMessages((prev) => [...data, ...prev]);
+      setHasOlder(data.length === PAGE_SIZE);
+    } catch (error) {
+      toast.error("Could not load older messages");
+    } finally {
+      setLoadingOlder(false);
     }
-  }, [messages, isTyping]);
+  };
+
+  // Naya message aaye toh neeche jao; purane load hon toh user wahi rahe jahan padh raha tha
+  useLayoutEffect(() => {
+    const box = messageContainerRef.current;
+    if (!box) return;
+    box.scrollTop = box.scrollHeight - (keepFromBottom.current ?? 0);
+    keepFromBottom.current = null;
+  }, [messages, isTyping, loading]);
 
   if (!selectedChat) return null;
 
@@ -181,6 +214,15 @@ const MessageContainer = ({ selectedChat, isOnline, onlineCount, onBack }) => {
             ref={messageContainerRef}
             className="scroll-thin flex-1 flex flex-col gap-2 p-4 overflow-y-auto"
           >
+            {hasOlder && (
+              <button
+                onClick={loadOlder}
+                disabled={loadingOlder}
+                className="self-center shrink-0 px-3 py-1.5 text-xs font-semibold text-brand-600 hover:underline disabled:opacity-50"
+              >
+                {loadingOlder ? "Loading…" : "Load older messages"}
+              </button>
+            )}
             {messages && messages.length > 0 ? (
               messages.map((e, i) => {
                 const sender = senderId(e.sender);

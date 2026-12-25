@@ -1,4 +1,5 @@
 import multer from "multer";
+import { logger } from "../utils/logger.js";
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -29,8 +30,8 @@ export const errorHandler = (err, req, res, _next) => {
 
   const status = err.status || 500;
   if (status >= 500) {
-    console.error(err);
-    return res.status(500).json({ message: "Something went wrong" });
+    (req.log || logger).error({ err }, "Request failed");
+    return res.status(500).json({ message: "Something went wrong", requestId: req.id });
   }
 
   res.status(status).json({ message: err.message });

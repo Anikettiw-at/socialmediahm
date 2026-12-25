@@ -2,25 +2,31 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import { UserData } from "../context/UserContext";
+import TrendingTags from "./TrendingTags";
 import { SocketData } from "../context/SocketContext";
 
 // Desktop-only column next to the feed: who's online + people to follow
 const RightSidebar = () => {
   const { user, followUser, fetchUser } = UserData();
   const { onlineUsers } = SocketData();
-  const [people, setPeople] = useState([]);
+  const [suggestions, setSuggestions] = useState([]);
+  const [friends, setFriends] = useState([]);
   const [pending, setPending] = useState(null);
 
+  // Follow/unfollow ke baad dono lists badal jati hain
+  const userId = user?._id;
+  const followingCount = user?.followings?.length;
   useEffect(() => {
-    axios
-      .get("/api/user/all?search=")
-      .then(({ data }) => setPeople(data))
+    if (!userId) return;
+    Promise.all([axios.get("/api/user/suggestions"), axios.get("/api/user/followdata/" + userId)])
+      .then(([suggested, follow]) => {
+        setSuggestions(suggested.data);
+        setFriends(follow.data.followings);
+      })
       .catch((error) => console.log(error));
-  }, []);
+  }, [userId, followingCount]);
 
-  const followings = user?.followings || [];
-  const suggestions = people.filter((p) => !followings.includes(p._id)).slice(0, 5);
-  const online = people.filter((p) => onlineUsers?.includes(p._id)).slice(0, 8);
+  const online = friends.filter((p) => onlineUsers?.includes(p._id)).slice(0, 8);
 
   const followHandler = async (id) => {
     setPending(id);
@@ -63,7 +69,7 @@ const RightSidebar = () => {
                       <p className="text-sm font-semibold text-slate-800 truncate group-hover:text-brand-600 transition-colors">
                         {p.name}
                       </p>
-                      <p className="text-xs text-slate-400">{p.followers?.length || 0} {p.followers?.length === 1 ? "follower" : "followers"}</p>
+                      <p className="text-xs text-slate-400">{p.followersCount} {p.followersCount === 1 ? "follower" : "followers"}</p>
                     </div>
                   </Link>
                   <button
@@ -80,6 +86,8 @@ const RightSidebar = () => {
             <p className="text-sm text-slate-400">You&apos;re following everyone 🎉</p>
           )}
         </div>
+
+        <TrendingTags />
 
         <p className="px-2 text-xs text-slate-400">© {new Date().getFullYear()} SocialHM · Built with the MERN stack</p>
       </div>

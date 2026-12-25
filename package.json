@@ -3,31 +3,36 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "type": "module",
   "scripts": {
     "start": "node backend/index.js",
     "dev": "nodemon backend/index.js",
     "build": "npm install && cd frontend && npm install && npm run build",
-    "test": "node --test --test-concurrency=1 backend/tests/auth.test.js backend/tests/chat.test.js backend/tests/notifications.test.js backend/tests/posts.test.js backend/tests/security.test.js"
+    "test": "node --test --test-concurrency=3 backend/tests/auth.test.js backend/tests/features.test.js backend/tests/chat.test.js backend/tests/notifications.test.js backend/tests/posts.test.js backend/tests/security.test.js",
+    "backfill:tags": "node backend/scripts/backfillTags.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
-    "axios": "^1.7.7",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "cloudinary": "^2.2.0",
-    "cookie": "^0.6.0",
+    "compression": "^1.8.2",
+    "cookie": "^0.7.2",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
-    "datauri": "^4.1.0",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "helmet": "^8.3.1",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.4.1",
-    "multer": "^1.4.5-lts.1",
+    "mongoose": "^9.13.6",
+    "multer": "^2.5.0",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
     "socket.io": "^4.7.5",
     "zod": "^4.6.7"
   },

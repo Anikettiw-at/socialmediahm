@@ -1,4 +1,5 @@
 import { Post } from "../models/postModel.js";
+import { User } from "../models/userModel.js";
 import TryCatch from "../utils/Trycatch.js";
 import getDataUrl from "../utils/urlGenrator.js";
 import cloudinary from "cloudinary";
@@ -11,6 +12,11 @@ const postPopulate = [
   { path: "owner", select: "name profilePic" },
   { path: "comments.user", select: "name profilePic" },
 ];
+
+const sendPage = async (req, res, filter) => {
+  const { items, nextCursor } = await paginate(Post, filter, req.query, postPopulate);
+  res.json({ posts: items, nextCursor });
+};
 
 export const newPost = TryCatch(async (req, res) => {
   const { caption } = req.body;
@@ -80,6 +86,7 @@ export const deletePost = TryCatch(async (req, res) => {
   });
 
   await post.deleteOne();
+  await User.updateMany({ savedPosts: post._id }, { $pull: { savedPosts: post._id } });
   await removeNotifications({ post: post._id });
 
   res.json({
@@ -89,9 +96,62 @@ export const deletePost = TryCatch(async (req, res) => {
 
 export const getFeed = TryCatch(async (req, res) => {
   const type = req.query.type === "reel" ? "reel" : "post";
-  const { items, nextCursor } = await paginate(Post, { type }, req.query, postPopulate);
+  const filter = { type };
+  if (req.query.scope === "following")
+    filter.owner = { $in: [...req.user.followings, req.user._id] };
 
-  res.json({ posts: items, nextCursor });
+  await sendPage(req, res, filter);
+});
+
+export const getTagPosts = TryCatch((req, res) =>
+  sendPage(req, res, { tags: req.params.tag.toLowerCase() })
+);
+
+export const getSavedPosts = TryCatch((req, res) =>
+  sendPage(req, res, { _id: { $in: req.user.savedPosts } })
+);
+
+// Pichle 7 din me sabse zyada posts wale hashtags
+export const getTrendingTags = TryCatch(async (req, res) => {
+  const weekAgo = Math.floor(Date.now() / 1000) - 7 * 24 * 60 * 60;
+
+  const tags = await Post.aggregate([
+    { $match: { _id: { $gte: mongoose.Types.ObjectId.createFromTime(weekAgo) } } },
+    { $unwind: "$tags" },
+    { $group: { _id: "$tags", count: { $sum: 1 } } },
+    { $sort: { count: -1, _id: 1 } },
+    { $limit: 6 },
+  ]);
+
+  res.json(tags.map(({ _id, count }) => ({ tag: _id, count })));
+});
+
+export const getPost = TryCatch(async (req, res) => {
+  const post = await Post.findById(req.params.id).populate(postPopulate);
+
+  if (!post)
+    return res.status(404).json({
+      message: "No Post with this id",
+    });
+
+  res.json(post);
+});
+
+export const saveUnsavePost = TryCatch(async (req, res) => {
+  const { id } = req.params;
+
+  if (req.user.savedPosts.some((postId) => postId.equals(id))) {
+    await User.updateOne({ _id: req.user._id }, { $pull: { savedPosts: id } });
+    return res.json({ message: "Removed from saved", saved: false });
+  }
+
+  if (!(await Post.exists({ _id: id })))
+    return res.status(404).json({
+      message: "No Post with this id",
+    });
+
+  await User.updateOne({ _id: req.user._id }, { $addToSet: { savedPosts: id } });
+  res.json({ message: "Post saved", saved: true });
 });
 
 export const getUserPosts = TryCatch(async (req, res) => {
@@ -111,10 +171,12 @@ export const getUserPosts = TryCatch(async (req, res) => {
 export const getAllPosts = TryCatch(async (req, res) => {
   const posts = await Post.find({ type: "post" })
     .sort({ createdAt: -1 })
+    .limit(50)
     .populate(postPopulate);
 
   const reels = await Post.find({ type: "reel" })
     .sort({ createdAt: -1 })
+    .limit(50)
     .populate(postPopulate);
 
   res.json({ posts, reels });
@@ -169,7 +231,7 @@ export const commentonPost = TryCatch(async (req, res) => {
   const post = await Post.findByIdAndUpdate(
     req.params.id,
     { $push: { comments: { user: req.user._id, name: req.user.name, comment: req.body.comment } } },
-    { new: true }
+    { returnDocument: "after" }
   ).populate(postPopulate);
 
   if (!post)

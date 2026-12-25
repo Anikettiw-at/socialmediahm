@@ -36,6 +36,11 @@ const userSchema = new mongoose.Schema(
       id: String,
       url: String,
     },
+    bio: { type: String, default: "", maxlength: 160 },
+    // Private: sirf khud ko dikhta hai
+    savedPosts: [{ type: mongoose.Schema.Types.ObjectId, ref: "Post" }],
+    // Badhane se us user ke saare purane login tokens bekaar ho jate hain (utils/session.js)
+    tokenVersion: { type: Number, default: 0 },
   },
   {
     timestamps: true,
@@ -43,10 +48,14 @@ const userSchema = new mongoose.Schema(
     toJSON: {
       transform: (doc, ret) => {
         delete ret.password;
+        delete ret.tokenVersion;
         return ret;
       },
     },
   }
 );
+
+// Post delete hone pe use sabke saved se hatane ke liye
+userSchema.index({ savedPosts: 1 });
 
 export const User = mongoose.model("User", userSchema);

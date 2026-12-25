@@ -6,12 +6,18 @@ import {
   deletePost,
   editCaption,
   getAllPosts,
+  getPost,
+  getSavedPosts,
+  getTagPosts,
+  getTrendingTags,
+  saveUnsavePost,
   getFeed,
   getPostLikes,
   getUserPosts,
   likeUnlikePost,
   newPost,
 } from "../controllers/postControllers.js";
+import { commentLimit, likeLimit, postLimit } from "../middlewares/rateLimit.js";
 import { uploadMedia } from "../middlewares/multer.js";
 import {
   commentSchema,
@@ -22,19 +28,25 @@ import {
 
 const router = express.Router();
 
-router.post("/new", isAuth, uploadMedia, validate(newPostSchema), newPost);
+router.post("/new", isAuth, postLimit, uploadMedia, validate(newPostSchema), newPost);
 
 router.put("/:id", isAuth, validate(editCaptionSchema), editCaption);
 router.delete("/:id", isAuth, deletePost);
 
 router.get("/feed", isAuth, getFeed);
+// Ye sab "/:id" se pehle rehne chahiye
+router.get("/saved", isAuth, getSavedPosts);
+router.get("/trending", isAuth, getTrendingTags);
+router.get("/tag/:tag", isAuth, getTagPosts);
+router.get("/single/:id", isAuth, getPost);
 router.get("/user/:id", isAuth, getUserPosts);
 router.get("/all", isAuth, getAllPosts); // purana endpoint, ab frontend /feed use karta hai
 router.get("/:id", isAuth, getPostLikes);
 
-router.post("/like/:id", isAuth, likeUnlikePost);
+router.post("/save/:id", isAuth, saveUnsavePost);
+router.post("/like/:id", isAuth, likeLimit, likeUnlikePost);
 
-router.post("/comment/:id", isAuth, validate(commentSchema), commentonPost);
+router.post("/comment/:id", isAuth, commentLimit, validate(commentSchema), commentonPost);
 router.delete("/comment/:id", isAuth, deleteComment);
 
 export default router;

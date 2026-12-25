@@ -3,6 +3,8 @@ import { User } from "../models/userModel.js";
 import getDataUrl from "../utils/urlGenrator.js";
 import cloudinary from "cloudinary";
 import bcrypt from "bcrypt";
+import generateToken from "../utils/generateToken.js";
+import { io } from "../socket/socket.js";
 import { notify, removeNotifications } from "../utils/notify.js";
 
 export const searchUsers = TryCatch(async (req, res) => {
@@ -14,7 +16,27 @@ export const searchUsers = TryCatch(async (req, res) => {
   const users = await User.find({
     name: { $regex: search, $options: "i" },
     _id: { $ne: req.user._id },
-  }).select("name profilePic followers followings"); // email nahi: sabke emails dikhana privacy leak hai
+  })
+    .limit(50)
+    .select("name profilePic followers followings"); // email nahi: sabke emails dikhana privacy leak hai
+
+  res.json(users);
+});
+
+// Jinhe abhi follow nahi kiya, sabse zyada followers wale pehle
+export const getSuggestions = TryCatch(async (req, res) => {
+  const users = await User.aggregate([
+    { $match: { _id: { $nin: [req.user._id, ...req.user.followings] } } },
+    {
+      $project: {
+        name: 1,
+        profilePic: 1,
+        followersCount: { $size: { $ifNull: ["$followers", []] } },
+      },
+    },
+    { $sort: { followersCount: -1, _id: -1 } },
+    { $limit: 5 },
+  ]);
 
   res.json(users);
 });
@@ -26,7 +48,8 @@ export const myProfile = TryCatch(async (req, res) => {
 });
 
 export const userProfile = TryCatch(async (req, res) => {
-  const user = await User.findById(req.params.id).select("-password");
+  // Email aur saved posts private hain
+  const user = await User.findById(req.params.id).select("-password -email -savedPosts");
 
   if (!user)
     return res.status(404).json({
@@ -101,11 +124,12 @@ export const userFollowerandFollowingData = TryCatch(async (req, res) => {
 export const updateProfile = TryCatch(async (req, res) => {
   const user = await User.findById(req.user._id);
 
-  const { name } = req.body;
+  const { name, bio } = req.body;
 
   if (name) {
     user.name = name;
   }
+  if (bio !== undefined) user.bio = bio;
 
   const file = req.file;
   if (file) {
@@ -141,7 +165,14 @@ export const updatePassword = TryCatch(async (req, res) => {
 
   user.password = await bcrypt.hash(newPassword, 10);
 
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+
   await user.save();
+
+  // Baaki sab devices logout ho gaye; is device ko naya token do.
+  // Khule sockets bhi kaato: is device ka naye token se wapas jud jayega, baaki ke nahi
+  generateToken(user, res);
+  res.on("finish", () => io.in(user._id.toString()).disconnectSockets());
 
   res.json({
     message: "Password Updated",

@@ -1,4 +1,5 @@
 import { Notification } from "../models/notificationModel.js";
+import { logger } from "./logger.js";
 import { io } from "../socket/socket.js";
 
 const PREVIEW_LENGTH = 80;
@@ -27,7 +28,7 @@ export const notify = async ({ recipient, sender, type, post, commentId, chat, t
     const notification = await populateNotification(Notification.findById(_id));
     if (notification) io.to(recipient.toString()).emit("notification", notification);
   } catch (error) {
-    console.error("Notification error:", error.message);
+    logger.error({ err: error }, "Notification error");
   }
 };
 
@@ -42,6 +43,6 @@ export const removeNotifications = async (filter) => {
       io.to(n.recipient.toString()).emit("notificationRemoved", n._id)
     );
   } catch (error) {
-    console.error("Notification error:", error.message);
+    logger.error({ err: error }, "Notification error");
   }
 };

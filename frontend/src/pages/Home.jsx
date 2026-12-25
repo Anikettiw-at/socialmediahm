@@ -8,7 +8,7 @@ import { PostData } from "../context/PostContext";
 import { FaRegNewspaper } from "react-icons/fa6";
 
 const Home = () => {
-  const { posts, loading, hasMore, loadMore } = PostData();
+  const { posts, scope, changeScope, loading, hasMore, loadMore } = PostData();
 
   return (
     <div className="px-3 sm:px-4 py-5 sm:py-8">
@@ -17,7 +17,21 @@ const Home = () => {
           <AddPost type="post" />
 
           <div className="flex items-center gap-3 px-1 pt-2">
-            <h2 className="text-sm font-bold text-slate-900">Latest posts</h2>
+            {[
+              ["all", "For you"],
+              ["following", "Following"],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => changeScope(key)}
+                aria-pressed={scope === key}
+                className={`text-sm font-bold transition-colors ${
+                  scope === key ? "text-slate-900" : "text-slate-400 hover:text-slate-600"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
             <div className="flex-1 h-px bg-slate-200" />
           </div>
 
@@ -45,7 +59,9 @@ const Home = () => {
               </div>
               <h3 className="text-base font-bold text-slate-800">No posts yet</h3>
               <p className="text-sm text-slate-500 max-w-xs mx-auto mt-1">
-                Be the first to share a moment using the box above.
+                {scope === "following"
+                  ? "Follow people to see their posts here."
+                  : "Be the first to share a moment using the box above."}
               </p>
             </div>
           )}

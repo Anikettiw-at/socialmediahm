@@ -2,6 +2,7 @@ import { Chat } from "../models/ChatModel.js";
 import { Messages } from "../models/Messages.js";
 import { User } from "../models/userModel.js";
 import { io } from "../socket/socket.js";
+import { getMessagePage } from "../utils/messagePage.js";
 import { formatChat } from "../utils/formatChat.js";
 import TryCatch from "../utils/Trycatch.js";
 
@@ -97,11 +98,7 @@ export const getAllMessages = TryCatch(async (req, res) => {
       message: "No Chat with these users",
     });
 
-  const messages = await Messages.find({
-    chatId: chat._id,
-  });
-
-  res.json(messages);
+  res.json(await getMessagePage(chat._id, req.query.before));
 });
 
 // :id = dusre user ki id. Uske bheje saare messages seen mark karta hai

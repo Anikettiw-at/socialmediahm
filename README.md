@@ -87,10 +87,14 @@ Create an account (any email works) and start posting, following and chatting.
 | 🔔 | **Real-time notifications** | Follows, likes, comments and group invites arrive instantly, with an unread badge and full history |
 | 👀 | **Typing & read receipts** | Live "Typing…" indicator, "Seen" status and unread counts in one-to-one chats |
 | ♾️ | **Infinite scroll** | Cursor-paginated feed that loads more posts as you scroll |
+| #️⃣ | **Hashtags & trending** | Hashtags in captions are clickable, with a page per tag and a "Trending this week" list |
+| 🔖 | **Saved posts** | Bookmark posts to a private list |
+| 🧭 | **Following feed** | Switch the home feed between everyone and people you follow |
+| 🔗 | **Share links** | Every post has its own page. Share it from your phone's share sheet or copy the link |
 | 🟢 | **Online presence** | Green dot on avatars of users who are currently online |
 | ✨ | **AI caption generator** | Enter a topic and Google Gemini writes a ready-to-post caption (rate-limited to 5 per minute per user) |
 | 🔎 | **Discover people** | Search users by name and get "Suggested for you" recommendations |
-| 👤 | **Profile management** | Change your profile photo, name and password |
+| 👤 | **Profile management** | Change your profile photo, name, bio and password. A password change logs out your other devices |
 | 📱 | **Responsive UI** | Sidebar navigation on desktop, bottom tab bar on mobile |
 | 🌙 | **Dark mode** | Light and dark themes. Follows your system setting by default, and your choice is remembered |
 
@@ -133,7 +137,7 @@ Mern-Social-master/
 
 ### Prerequisites
 
-- Node.js 18 or later
+- Node.js 20.19 or later
 - A MongoDB database (local or [MongoDB Atlas](https://www.mongodb.com/atlas))
 - A [Cloudinary](https://cloudinary.com/) account
 - A [Google Gemini API key](https://aistudio.google.com/app/apikey), needed for the AI caption feature
@@ -147,7 +151,7 @@ cd socialmediahm
 
 ### 2. Configure environment variables
 
-Create a `.env` file in the project root:
+Copy `.env.example` to `.env` in the project root and fill it in:
 
 ```env
 PORT=7000
@@ -162,6 +166,8 @@ GEMINI_API_KEY=your_gemini_api_key
 
 # Optional: extra allowed frontend origins (comma-separated)
 CLIENT_URL=http://localhost:5173
+# Optional: fatal, error, warn, info (default), debug or silent
+LOG_LEVEL=info
 ```
 
 For a deployed frontend, set `VITE_BACKEND_URL` to your backend URL. It defaults to `http://localhost:7000`.
@@ -203,12 +209,31 @@ The tests use an in-memory MongoDB, which is downloaded on the first run. To use
 npm run build
 ```
 
+### 7. Add hashtags to older posts (once)
+
+Posts created before the hashtag feature are not on hashtag pages yet. This fills them in, using the database in your `.env`. It is safe to run more than once.
+
+```bash
+npm run backfill:tags
+```
+
+## 🩺 Running in production
+
+- **Startup:** the server stops with a clear message if `MONGO_URL` or `JWT_SEC` is missing, and keeps retrying if the database is down.
+- **Health check:** point your host at `/api/health`. It returns 503 until the database is connected.
+- **Shutdown:** on `SIGTERM` the server finishes open requests, then closes sockets and the database.
+- **Logs:** JSON logs with a request id, also sent as the `X-Request-Id` header and in 500 responses. Cookies are never logged.
+- **Frontend routing:** `frontend/vercel.json` serves the app for every page URL, so shared links and refreshes work. It applies when the Vercel root directory is `frontend`.
+
 ## 🧠 Design decisions
 
 - **Cursor pagination instead of `skip`:** the feed asks for posts older than the last `_id`, so later pages stay fast and new posts never cause duplicates.
 - **Optimistic likes:** the UI updates immediately and rolls back if the request fails.
 - **Atomic updates:** likes, follows and comments use `$addToSet`, `$pull` and `$push`, so simultaneous requests do not overwrite each other.
 - **Unread counts in one aggregation:** this avoids running one query per conversation.
+- **Revocable logins:** each JWT carries a version number. Changing the password raises it, so older tokens stop working without storing sessions.
+- **Chat history in pages:** a chat opens with the newest 50 messages and loads older ones on request.
+- **Smaller first load:** pages other than Home and Login are downloaded when first opened.
 - **Known limit:** rate limits and the online-user list live in memory, so running several server instances would need Redis and the Socket.io Redis adapter.
 
 ## 📡 API overview
@@ -220,20 +245,26 @@ npm run build
 | GET | `/api/auth/logout` | Log out |
 | GET | `/api/user/me` | Current user |
 | GET | `/api/user/all?search=` | Search users |
+| GET | `/api/user/suggestions` | People to follow |
 | GET | `/api/user/:id` | User profile |
-| PUT | `/api/user/:id` | Update name or profile photo |
+| PUT | `/api/user/:id` | Update name, bio or profile photo |
 | POST | `/api/user/:id` | Change password |
 | POST | `/api/user/follow/:id` | Follow or unfollow |
 | GET | `/api/user/followdata/:id` | Followers and followings |
 | POST | `/api/post/new?type=post\|reel` | Create a post or reel |
-| GET | `/api/post/feed?type=post\|reel&cursor=&limit=` | Paginated feed |
+| GET | `/api/post/feed?type=post\|reel&scope=following&cursor=&limit=` | Paginated feed |
+| GET | `/api/post/tag/:tag` | Posts with a hashtag |
+| GET | `/api/post/trending` | Top hashtags of the last 7 days |
+| GET | `/api/post/saved` | Your saved posts |
+| POST | `/api/post/save/:id` | Save or unsave a post |
+| GET | `/api/post/single/:id` | One post |
 | GET | `/api/post/user/:id` | Posts and reels of one user |
 | GET | `/api/post/:id` | Users who liked a post |
 | PUT / DELETE | `/api/post/:id` | Edit caption or delete post |
 | POST | `/api/post/like/:id` | Like or unlike |
 | POST / DELETE | `/api/post/comment/:id` | Add or delete a comment |
 | GET | `/api/messages/chats` | Your conversations |
-| GET / POST | `/api/messages/:id`, `/api/messages` | Read or send messages |
+| GET / POST | `/api/messages/:id`, `/api/messages` | Read (50 at a time, `?before=` for older) or send messages |
 | PUT | `/api/messages/seen/:id` | Mark a user's messages as seen |
 | POST | `/api/messages/group` | Create a group (name and member ids) |
 | GET, POST, PUT | `/api/messages/group/:id` | Read messages, send a message, rename (admin) |
@@ -249,7 +280,9 @@ npm run build
 - CORS whitelist for the API and the Socket.io connection
 - Socket connections are authenticated
 - HTTP-only JWT cookies
-- Rate limiting on login, registration and the AI endpoint
+- Rate limiting on the whole API, with tighter limits on login, registration, posting, messages and AI
+- Changing the password logs out every other device
+- Emails and saved posts are only visible to their owner
 - Request validation with Zod, which also blocks NoSQL operator injection
 - Upload type and size limits
 - Security headers with Helmet

@@ -31,4 +31,12 @@ const rateLimit = ({ windowMs, max }) => {
   };
 };
 
+// Spam rokne ke liye, har user pe (isAuth ke baad lagao). Normal use me kabhi nahi lagti
+const MINUTE = 60 * 1000;
+export const postLimit = rateLimit({ windowMs: 10 * MINUTE, max: 20 });
+export const commentLimit = rateLimit({ windowMs: MINUTE, max: 30 });
+export const messageLimit = rateLimit({ windowMs: MINUTE, max: 60 });
+export const likeLimit = rateLimit({ windowMs: MINUTE, max: 120 });
+export const followLimit = rateLimit({ windowMs: MINUTE, max: 60 });
+
 export default rateLimit;

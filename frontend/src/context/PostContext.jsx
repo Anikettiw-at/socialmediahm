@@ -7,30 +7,37 @@ const PostContext = createContext();
 
 const PAGE_SIZE = 10;
 const emptyFeed = { items: [], cursor: null };
+const emptyPage = { url: null, items: [], cursor: null, loading: true, error: null };
 const emptyProfile = { userId: null, posts: [], reels: [] };
 
 const showError = (error, fallback = "Something went wrong") =>
   toast.error(error.response?.data?.message || fallback);
 
-const getPage = async (type, cursor) => {
+const getPage = async (type, cursor, scope) => {
   const { data } = await axios.get("/api/post/feed", {
-    params: { type, limit: PAGE_SIZE, ...(cursor && { cursor }) },
+    params: { type, scope, limit: PAGE_SIZE, ...(cursor && { cursor }) },
   });
   return data;
 };
 
 export const PostContextProvider = ({ children }) => {
-  const { user } = UserData();
+  const { user, setUser } = UserData();
   const [feeds, setFeeds] = useState({ post: emptyFeed, reel: emptyFeed });
   // Jis user ki profile khuli hai uske posts; feed paginated hai isliye usme sab nahi hote
   const [profile, setProfile] = useState(emptyProfile);
+  // Saved, hashtag aur single post pages ki list
+  const [page, setPage] = useState(emptyPage);
+  // Home feed: "all" ya "following"
+  const [scope, setScope] = useState("all");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [addLoading, setAddLoading] = useState(false);
 
   const loadingMoreRef = useRef(false);
   const pendingLikes = useRef(new Set());
+  const pendingSaves = useRef(new Set());
   const profileRequest = useRef(null);
+  const feedRequest = useRef(0);
 
   // Ek hi post feed aur profile dono me ho sakti hai, isliye har jagah update karo
   const mapLists = (mapList) => {
@@ -39,14 +46,18 @@ export const PostContextProvider = ({ children }) => {
       reel: { ...prev.reel, items: mapList(prev.reel.items) },
     }));
     setProfile((prev) => ({ ...prev, posts: mapList(prev.posts), reels: mapList(prev.reels) }));
+    setPage((prev) => ({ ...prev, items: mapList(prev.items) }));
   };
 
   const updatePost = (id, update) =>
     mapLists((list) => list.map((post) => (post._id === id ? { ...post, ...update(post) } : post)));
 
   const fetchPosts = useCallback(async () => {
+    // Tab jaldi badla ho toh purane tab ka late response ignore karo
+    const request = ++feedRequest.current;
     try {
-      const [post, reel] = await Promise.all([getPage("post"), getPage("reel")]);
+      const [post, reel] = await Promise.all([getPage("post", null, scope), getPage("reel")]);
+      if (request !== feedRequest.current) return;
       setFeeds({
         post: { items: post.posts, cursor: post.nextCursor },
         reel: { items: reel.posts, cursor: reel.nextCursor },
@@ -54,9 +65,49 @@ export const PostContextProvider = ({ children }) => {
     } catch (error) {
       console.log(error);
     } finally {
-      setLoading(false);
+      if (request === feedRequest.current) setLoading(false);
+    }
+  }, [scope]);
+
+  const changeScope = (next) => {
+    if (next === scope) return;
+    setLoading(true);
+    setScope(next);
+  };
+
+  const openPage = useCallback(async (url) => {
+    setPage({ ...emptyPage, url });
+    const update = (result) =>
+      setPage((prev) => (prev.url === url ? { ...emptyPage, url, loading: false, ...result } : prev));
+    try {
+      const { data } = await axios.get(url);
+      // Single post ka endpoint list nahi, ek post deta hai
+      update(data.posts ? { items: data.posts, cursor: data.nextCursor } : { items: [data] });
+    } catch (error) {
+      const status = error.response?.status;
+      if (status !== 404 && status !== 400) update({ error: "Could not load this page. Try again." });
+      else update({});
     }
   }, []);
+
+  const loadMorePage = async () => {
+    const { url, cursor } = page;
+    if (!cursor || loadingMoreRef.current) return;
+
+    loadingMoreRef.current = true;
+    try {
+      const { data } = await axios.get(url, { params: { cursor } });
+      setPage((prev) =>
+        prev.url === url && prev.cursor === cursor
+          ? { ...prev, items: [...prev.items, ...data.posts], cursor: data.nextCursor }
+          : prev
+      );
+    } catch (error) {
+      showError(error, "Could not load more posts");
+    } finally {
+      loadingMoreRef.current = false;
+    }
+  };
 
   const loadMore = async (type) => {
     const { cursor } = feeds[type];
@@ -65,7 +116,7 @@ export const PostContextProvider = ({ children }) => {
     loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
-      const data = await getPage(type, cursor);
+      const data = await getPage(type, cursor, type === "post" ? scope : undefined);
       setFeeds((prev) => {
         // Beech me feed refresh ho gaya ho toh ye purana page mat jodo
         if (prev[type].cursor !== cursor) return prev;
@@ -137,6 +188,30 @@ export const PostContextProvider = ({ children }) => {
     }
   }
 
+  async function savePost(id) {
+    if (pendingSaves.current.has(id)) return;
+    pendingSaves.current.add(id);
+
+    const wasSaved = Boolean(user.savedPosts?.includes(id));
+    const setSaved = (saved) =>
+      setUser((prev) => {
+        const others = (prev.savedPosts || []).filter((postId) => postId !== id);
+        return { ...prev, savedPosts: saved ? [...others, id] : others };
+      });
+
+    setSaved(!wasSaved);
+    try {
+      const { data } = await axios.post("/api/post/save/" + id);
+      setSaved(data.saved);
+      toast.success(data.message);
+    } catch (error) {
+      setSaved(wasSaved);
+      showError(error, "Error saving post");
+    } finally {
+      pendingSaves.current.delete(id);
+    }
+  }
+
   async function addComment(id, comment, setComment, setShow) {
     try {
       const { data } = await axios.post("/api/post/comment/" + id, { comment });
@@ -196,6 +271,12 @@ export const PostContextProvider = ({ children }) => {
         fetchUserPosts,
         addPost,
         likePost,
+        savePost,
+        scope,
+        changeScope,
+        page,
+        openPage,
+        loadMorePage,
         addComment,
         editCaption,
         loading,
