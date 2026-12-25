@@ -4,6 +4,10 @@ updates:
     directories: ["/", "/frontend"]
     schedule:
       interval: weekly
+    # Major versions can break the app, so upgrade those by hand
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
