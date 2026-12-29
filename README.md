@@ -80,11 +80,11 @@ Create an account (any email works) and start posting, following and chatting.
 | 🔐 | **Authentication** | Register with a profile photo, log in and log out. JWT stored in an HTTP-only cookie, passwords hashed with bcrypt |
 | 📝 | **Posts** | Upload images with captions, edit captions, delete your own posts |
 | 🎬 | **Reels** | Upload short videos and browse them one at a time |
-| ❤️ | **Likes & comments** | Like or unlike posts (or double-tap the photo), see who liked them, add and delete comments |
+| ❤️ | **Likes & comments** | Like or unlike posts (or double-tap the photo), see who liked them, add and delete comments, like a comment or reply to it |
 | 👥 | **Follow system** | Follow or unfollow users and view follower and following lists |
 | 💬 | **Real-time chat** | One-to-one messaging over Socket.io with timestamps and live online status |
 | 👨‍👩‍👧 | **Group chats** | Create a group, rename it, add or remove members, or leave. Messages arrive live and show who sent them |
-| 🔔 | **Real-time notifications** | Follows, likes, comments and group invites arrive instantly, with an unread badge and full history |
+| 🔔 | **Real-time notifications** | Follows, likes, comments, replies and group invites arrive instantly, with an unread badge and full history |
 | 👀 | **Typing & read receipts** | Live "Typing…" indicator, "Seen" status and unread counts in one-to-one chats |
 | ♾️ | **Infinite scroll** | Cursor-paginated feed that loads more posts as you scroll |
 | #️⃣ | **Hashtags & trending** | Hashtags in captions are clickable, with a page per tag and a "Trending this week" list |
@@ -262,7 +262,8 @@ npm run backfill:tags
 | GET | `/api/post/:id` | Users who liked a post |
 | PUT / DELETE | `/api/post/:id` | Edit caption or delete post |
 | POST | `/api/post/like/:id` | Like or unlike |
-| POST / DELETE | `/api/post/comment/:id` | Add or delete a comment |
+| POST / DELETE | `/api/post/comment/:id` | Add a comment (send `replyTo` to reply) or delete one with its replies |
+| POST | `/api/post/comment/:id/like/:commentId` | Like or unlike a comment |
 | GET | `/api/messages/chats` | Your conversations |
 | GET / POST | `/api/messages/:id`, `/api/messages` | Read (50 at a time, `?before=` for older) or send messages |
 | PUT | `/api/messages/seen/:id` | Mark a user's messages as seen |

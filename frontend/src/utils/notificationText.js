@@ -8,6 +8,10 @@ export const notificationText = ({ type, text, post }) => {
       return `liked your ${item}`;
     case "comment":
       return `commented on your ${item}: "${text}"`;
+    case "reply":
+      return `replied to your comment: "${text}"`;
+    case "commentLike":
+      return `liked your comment: "${text}"`;
     case "group":
       return `added you to the group "${text}"`;
     default:

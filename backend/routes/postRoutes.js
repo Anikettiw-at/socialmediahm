@@ -14,6 +14,7 @@ import {
   getFeed,
   getPostLikes,
   getUserPosts,
+  likeUnlikeComment,
   likeUnlikePost,
   newPost,
 } from "../controllers/postControllers.js";
@@ -47,6 +48,7 @@ router.post("/save/:id", isAuth, saveUnsavePost);
 router.post("/like/:id", isAuth, likeLimit, likeUnlikePost);
 
 router.post("/comment/:id", isAuth, commentLimit, validate(commentSchema), commentonPost);
+router.post("/comment/:id/like/:commentId", isAuth, likeLimit, likeUnlikeComment);
 router.delete("/comment/:id", isAuth, deleteComment);
 
 export default router;

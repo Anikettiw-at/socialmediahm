@@ -15,7 +15,7 @@ const notificationSchema = new mongoose.Schema(
     type: {
       type: String,
       required: true,
-      enum: ["follow", "like", "comment", "group"],
+      enum: ["follow", "like", "comment", "reply", "commentLike", "group"],
     },
     post: { type: mongoose.Schema.Types.ObjectId, ref: "Post" },
     commentId: { type: mongoose.Schema.Types.ObjectId },

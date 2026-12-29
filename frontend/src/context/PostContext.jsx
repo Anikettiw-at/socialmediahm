@@ -212,9 +212,9 @@ export const PostContextProvider = ({ children }) => {
     }
   }
 
-  async function addComment(id, comment, setComment, setShow) {
+  async function addComment(id, comment, setComment, setShow, replyTo) {
     try {
-      const { data } = await axios.post("/api/post/comment/" + id, { comment });
+      const { data } = await axios.post("/api/post/comment/" + id, { comment, replyTo });
       updatePost(id, () => ({ comments: data.comments }));
       setComment("");
       setShow(false);
@@ -223,11 +223,36 @@ export const PostContextProvider = ({ children }) => {
     }
   }
 
+  async function likeComment(id, commentId, isLiked) {
+    if (pendingLikes.current.has(commentId)) return;
+    pendingLikes.current.add(commentId);
+
+    const setLiked = (liked) =>
+      updatePost(id, (post) => ({
+        comments: post.comments.map((c) => {
+          if (c._id !== commentId) return c;
+          const others = (c.likes || []).filter((userId) => userId !== user._id);
+          return { ...c, likes: liked ? [...others, user._id] : others };
+        }),
+      }));
+
+    setLiked(!isLiked);
+    try {
+      const { data } = await axios.post(`/api/post/comment/${id}/like/${commentId}`);
+      setLiked(data.liked);
+    } catch (error) {
+      setLiked(isLiked);
+      showError(error, "Error liking comment");
+    } finally {
+      pendingLikes.current.delete(commentId);
+    }
+  }
+
   async function deleteComment(id, commentId) {
     try {
       const { data } = await axios.delete(`/api/post/comment/${id}?commentId=${commentId}`);
       toast.success(data.message);
-      updatePost(id, (post) => ({ comments: post.comments.filter((c) => c._id !== commentId) }));
+      updatePost(id, (post) => ({ comments: post.comments.filter((c) => c._id !== commentId && c.replyTo !== commentId) }));
     } catch (error) {
       showError(error, "Error deleting comment");
     }
@@ -278,6 +303,7 @@ export const PostContextProvider = ({ children }) => {
         openPage,
         loadMorePage,
         addComment,
+        likeComment,
         editCaption,
         loading,
         addLoading,

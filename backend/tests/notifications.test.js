@@ -68,6 +68,33 @@ test("a comment notifies the owner, and deleting the comment removes it", async 
   assert.equal((await list(owner)).notifications.length, 0);
 });
 
+test("a reply notifies the commenter, and the owner only once", async () => {
+  const [owner, fan] = [await makeUser(), await makeUser()];
+  const post = await makePost(owner);
+  const url = `/api/post/comment/${post._id}`;
+
+  const ownComment = (await owner.post(url, { comment: "Ask me anything" }).expect(200)).body.comments[0];
+  await fan.post(url, { comment: "Which camera?", replyTo: ownComment._id }).expect(200);
+  assert.deepEqual((await list(owner)).notifications.map((n) => n.type), ["reply"]);
+
+  const question = (await fan.post(url, { comment: "Nice light" }).expect(200)).body.comments.at(-1);
+  await owner.post(url, { comment: "Thanks!", replyTo: question._id }).expect(200);
+  const [item] = (await list(fan)).notifications;
+  assert.deepEqual([item.type, item.text], ["reply", "Thanks!"]);
+});
+
+test("a liked comment notifies its author, and unliking removes it", async () => {
+  const [owner, fan] = [await makeUser(), await makeUser()];
+  const post = await makePost(owner);
+  const { body } = await fan.post(`/api/post/comment/${post._id}`, { comment: "Great photo" }).expect(200);
+  const like = () => owner.post(`/api/post/comment/${post._id}/like/${body.comments[0]._id}`).expect(200);
+
+  await like();
+  assert.deepEqual((await list(fan)).notifications.map((n) => n.type), ["commentLike"]);
+  await like();
+  assert.equal((await list(fan)).notifications.length, 0);
+});
+
 test("your own likes and comments do not notify you", async () => {
   const owner = await makeUser();
   const post = await makePost(owner);

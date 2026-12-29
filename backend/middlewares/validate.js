@@ -58,7 +58,10 @@ export const updatePasswordSchema = z.object({
 
 export const newPostSchema = z.object({ caption: caption.optional() });
 export const editCaptionSchema = z.object({ caption });
-export const commentSchema = z.object({ comment: text("Comment", 1000) });
+export const commentSchema = z.object({
+  comment: text("Comment", 1000),
+  replyTo: z.string({ error: "Invalid comment id" }).regex(/^[0-9a-f]{24}$/i, "Invalid comment id").optional(),
+});
 export const messageSchema = z.object({
   recieverId: text("Receiver", 24),
   message: text("Message", 5000),

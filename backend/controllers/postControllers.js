@@ -227,10 +227,29 @@ export const likeUnlikePost = TryCatch(async (req, res) => {
 });
 
 export const commentonPost = TryCatch(async (req, res) => {
+  const { comment, replyTo } = req.body;
+  const commentId = new mongoose.Types.ObjectId();
+  const newComment = { _id: commentId, user: req.user._id, name: req.user.name, comment };
+  const filter = { _id: req.params.id };
+
+  let parent;
+  if (replyTo) {
+    const target = await Post.findById(req.params.id).select("comments");
+    parent = target?.comments.id(replyTo);
+    if (!parent)
+      return res.status(404).json({
+        message: "The comment you are replying to was deleted",
+      });
+
+    // Reply ka reply bhi usi main comment ke neeche jata hai
+    newComment.replyTo = parent.replyTo || parent._id;
+    filter["comments._id"] = newComment.replyTo; // beech me main comment delete ho gaya toh reply save mat karo
+  }
+
   // $push atomic hai: do log ek saath comment karein toh dono save honge
-  const post = await Post.findByIdAndUpdate(
-    req.params.id,
-    { $push: { comments: { user: req.user._id, name: req.user.name, comment: req.body.comment } } },
+  const post = await Post.findOneAndUpdate(
+    filter,
+    { $push: { comments: newComment } },
     { returnDocument: "after" }
   ).populate(postPopulate);
 
@@ -239,18 +258,54 @@ export const commentonPost = TryCatch(async (req, res) => {
       message: "No Post with this id",
     });
 
-  await notify({
-    recipient: post.owner?._id,
-    sender: req.user._id,
-    type: "comment",
-    post: post._id,
-    commentId: post.comments.at(-1)._id,
-    text: req.body.comment,
-  });
+  const notification = { sender: req.user._id, post: post._id, commentId, text: comment };
+  if (parent) await notify({ ...notification, recipient: parent.user, type: "reply" });
+  // Post owner ko ek hi reply ki do notifications na milein
+  if (!parent?.user?.equals(post.owner?._id))
+    await notify({ ...notification, recipient: post.owner?._id, type: "comment" });
 
   res.json({
     message: "Comment Added",
     comments: post.comments,
+  });
+});
+
+export const likeUnlikeComment = TryCatch(async (req, res) => {
+  const { id, commentId } = req.params;
+  if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(commentId))
+    return res.status(400).json({
+      message: "Invalid id",
+    });
+
+  const me = req.user._id;
+  const post = await Post.findById(id).select("comments");
+  const comment = post?.comments.id(commentId);
+
+  if (!comment)
+    return res.status(404).json({
+      message: "Comment not found",
+    });
+
+  const liked = !comment.likes.some((userId) => userId.equals(me));
+  await Post.updateOne(
+    { _id: id, "comments._id": commentId },
+    { [liked ? "$addToSet" : "$pull"]: { "comments.$.likes": me } }
+  );
+
+  if (liked)
+    await notify({
+      recipient: comment.user,
+      sender: me,
+      type: "commentLike",
+      post: id,
+      commentId,
+      text: comment.comment,
+    });
+  else await removeNotifications({ commentId, sender: me, type: "commentLike" });
+
+  res.json({
+    message: liked ? "Comment liked" : "Comment unliked",
+    liked,
   });
 });
 
@@ -283,8 +338,13 @@ export const deleteComment = TryCatch(async (req, res) => {
     post.owner.toString() === req.user._id.toString() ||
     comment.user.toString() === req.user._id.toString()
   ) {
-    await Post.updateOne({ _id: post._id }, { $pull: { comments: { _id: comment._id } } });
-    await removeNotifications({ commentId: comment._id });
+    // Main comment ke saath uski replies bhi jaati hain
+    await Post.updateOne(
+      { _id: post._id },
+      { $pull: { comments: { $or: [{ _id: comment._id }, { replyTo: comment._id }] } } }
+    );
+    const replies = post.comments.filter((item) => item.replyTo?.equals(comment._id));
+    await removeNotifications({ commentId: { $in: [comment, ...replies].map((item) => item._id) } });
 
     return res.json({
       message: "Comment deleted",

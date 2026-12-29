@@ -107,3 +107,42 @@ test("a profile lists only that user's posts and reels", async () => {
   assert.deepEqual(body.posts.map((p) => p._id), [mine.id]);
   assert.deepEqual(body.reels, []);
 });
+
+test("replies stay under one main comment and go away with it", async () => {
+  const [owner, fan, other] = [await makeUser(), await makeUser(), await makeUser()];
+  const post = await makePost(owner);
+  const url = "/api/post/comment/" + post._id;
+
+  const main = (await fan.post(url, { comment: "main" }).expect(200)).body.comments[0];
+  const reply = (await other.post(url, { comment: "reply", replyTo: main._id }).expect(200)).body.comments.at(-1);
+  assert.equal(reply.replyTo, main._id);
+  const nested = (await fan.post(url, { comment: "reply to reply", replyTo: reply._id }).expect(200)).body.comments.at(-1);
+  assert.equal(nested.replyTo, main._id);
+  await fan.post(url, { comment: "separate" }).expect(200);
+
+  await fan.post(url, { comment: "x", replyTo: "not-an-id" }).expect(400);
+  await fan.post(url, { comment: "x", replyTo: post.id }).expect(404);
+
+  await fan.del(`${url}?commentId=${main._id}`).expect(200);
+  assert.deepEqual((await Post.findById(post._id)).comments.map((c) => c.comment), ["separate"]);
+  await fan.post(url, { comment: "too late", replyTo: main._id }).expect(404);
+});
+
+test("a comment can be liked once per person and unliked", async () => {
+  const [owner, fan] = [await makeUser(), await makeUser()];
+  const post = await makePost(owner);
+  const add = (comment) => owner.post("/api/post/comment/" + post._id, { comment }).expect(200);
+  await add("first");
+  const second = (await add("second")).body.comments[1];
+  const like = (user) => user.post(`/api/post/comment/${post._id}/like/${second._id}`).expect(200);
+  const likes = async () => (await Post.findById(post._id)).comments.map((c) => c.likes.length);
+
+  assert.equal((await like(fan)).body.liked, true);
+  assert.equal((await like(owner)).body.liked, true);
+  assert.deepEqual(await likes(), [0, 2]);
+  assert.equal((await like(fan)).body.liked, false);
+  assert.deepEqual(await likes(), [0, 1]);
+
+  await fan.post(`/api/post/comment/${post._id}/like/${post.id}`).expect(404);
+  await fan.post(`/api/post/comment/${post._id}/like/bad`).expect(400);
+});

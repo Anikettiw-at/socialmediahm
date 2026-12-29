@@ -48,6 +48,9 @@ const postSchema = new mongoose.Schema({
         type: String,
         required: true,
       },
+      likes: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      // Reply ho toh main comment ki id. Replies sirf ek level tak hoti hain
+      replyTo: { type: mongoose.Schema.Types.ObjectId },
     },
   ],
 });

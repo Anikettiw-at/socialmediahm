@@ -51,10 +51,21 @@ const PostCard = ({ type, value, autoPlay = true }) => {
   };
 
   const [comment, setComment] = useState("");
+  const [replyingTo, setReplyingTo] = useState(null); // wo comment jiska reply likha ja raha hai
 
-  const addCommentHandler = (e) => {
+  const toggleForm = () => {
+    setReplyingTo(null);
+    setShow(!show);
+  };
+
+  const replyHandler = (target) => {
+    setReplyingTo(target);
+    setShow(true);
+  };
+
+  const addCommentHandler = async (e) => {
     e.preventDefault();
-    addComment(value._id, comment, setComment, setShow);
+    await addComment(value._id, comment, setComment, setShow, replyingTo?._id);
   };
 
   const [showModal, setShowModal] = useState(false);
@@ -220,7 +231,7 @@ const PostCard = ({ type, value, autoPlay = true }) => {
           {isLike ? <IoHeartSharp /> : <IoHeartOutline />}
         </button>
         <button
-          onClick={() => setShow(!show)}
+          onClick={toggleForm}
           aria-label="Comment"
           className="p-2 rounded-full text-2xl text-slate-600 hover:text-brand-600 hover:bg-brand-50 transition-all"
         >
@@ -249,7 +260,7 @@ const PostCard = ({ type, value, autoPlay = true }) => {
           {likesCount} {likesCount === 1 ? "like" : "likes"}
         </button>
         <span className="text-slate-300">•</span>
-        <button className="text-slate-500 hover:text-slate-800" onClick={() => setShow(!show)}>
+        <button className="text-slate-500 hover:text-slate-800" onClick={toggleForm}>
           {commentsCount} {commentsCount === 1 ? "comment" : "comments"}
         </button>
       </div>
@@ -257,17 +268,40 @@ const PostCard = ({ type, value, autoPlay = true }) => {
       {/* COMMENTS */}
       <div className="px-4 sm:px-5 pb-4 pt-3">
         {commentsCount > 0 && (
-          <div className="scroll-thin max-h-[200px] overflow-y-auto space-y-1 pr-1">
-            {value.comments.map((e) => (
-              <Comment
-                value={e}
-                key={e._id}
-                user={user}
-                owner={value.owner?._id}
-                id={value._id}
-              />
-            ))}
+          <div className="scroll-thin max-h-[260px] overflow-y-auto space-y-1 pr-1">
+            {value.comments
+              .filter((c) => !c.replyTo)
+              .map((c) => (
+                <div key={c._id}>
+                  <Comment value={c} user={user} owner={value.owner?._id} id={value._id} onReply={replyHandler} />
+                  <div className="ml-9 border-l border-slate-200 pl-1 empty:hidden">
+                    {value.comments
+                      .filter((reply) => reply.replyTo === c._id)
+                      .map((reply) => (
+                        <Comment
+                          key={reply._id}
+                          value={reply}
+                          user={user}
+                          owner={value.owner?._id}
+                          id={value._id}
+                          onReply={replyHandler}
+                        />
+                      ))}
+                  </div>
+                </div>
+              ))}
           </div>
+        )}
+
+        {show && replyingTo && (
+          <p className="mt-3 flex items-center justify-between text-xs text-slate-500">
+            <span>
+              Replying to <b className="text-slate-700">{replyingTo.user?.name}</b>
+            </span>
+            <button type="button" onClick={() => setReplyingTo(null)} className="font-semibold hover:underline">
+              Cancel
+            </button>
+          </p>
         )}
 
         {show && (
@@ -277,8 +311,9 @@ const PostCard = ({ type, value, autoPlay = true }) => {
               <input
                 type="text"
                 autoFocus
+                key={replyingTo?._id || "comment"}
                 className="input py-2.5 pr-11 rounded-full"
-                placeholder="Add a comment…"
+                placeholder={replyingTo ? "Write a reply…" : "Add a comment…"}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 required
@@ -300,14 +335,17 @@ const PostCard = ({ type, value, autoPlay = true }) => {
 
 export default PostCard;
 
-export const Comment = ({ value, user, owner, id }) => {
-  const { deleteComment } = PostData();
+export const Comment = ({ value, user, owner, id, onReply }) => {
+  const { deleteComment, likeComment } = PostData();
 
   const deleteCommentHandler = () => {
     deleteComment(id, value._id);
   };
 
   if (!value || !user) return null;
+
+  const likes = value.likes || [];
+  const isLike = likes.includes(user._id);
 
   return (
     <div className="group flex items-start justify-between gap-2 p-2 rounded-xl hover:bg-slate-50 transition-colors">
@@ -319,12 +357,28 @@ export const Comment = ({ value, user, owner, id }) => {
             alt=""
           />
         </Link>
-        <p className="text-sm text-slate-700 leading-snug break-words min-w-0">
-          <Link to={`/user/${value.user?._id}`} className="font-bold text-slate-900 hover:underline mr-1.5">
-            {value.user?.name}
-          </Link>
-          {value.comment}
-        </p>
+        <div className="min-w-0">
+          <p className="text-sm text-slate-700 leading-snug break-words">
+            <Link to={`/user/${value.user?._id}`} className="font-bold text-slate-900 hover:underline mr-1.5">
+              {value.user?.name}
+            </Link>
+            {value.comment}
+          </p>
+          <div className="mt-1 flex items-center gap-3 text-xs font-semibold text-slate-400">
+            <button
+              onClick={() => likeComment(id, value._id, isLike)}
+              aria-label={isLike ? "Unlike comment" : "Like comment"}
+              aria-pressed={isLike}
+              className={`flex items-center gap-1 ${isLike ? "text-rose-500" : "hover:text-rose-500"}`}
+            >
+              {isLike ? <IoHeartSharp /> : <IoHeartOutline />}
+              {likes.length > 0 && likes.length}
+            </button>
+            <button onClick={() => onReply(value)} className="hover:text-slate-700">
+              Reply
+            </button>
+          </div>
+        </div>
       </div>
 
       {(owner === user._id || value.user?._id === user._id) && (

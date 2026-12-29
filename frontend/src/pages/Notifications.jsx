@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
-import { FaCommentDots, FaHeart, FaPlay, FaUserPlus } from "react-icons/fa6";
+import { FaCommentDots, FaHeart, FaPlay, FaReply, FaUserPlus } from "react-icons/fa6";
 import { HiUserGroup } from "react-icons/hi2";
 import { IoNotificationsOutline } from "react-icons/io5";
 import { LoadingAnimation } from "../components/Loading";
@@ -12,6 +12,8 @@ const icons = {
   follow: { icon: FaUserPlus, color: "bg-brand-500" },
   like: { icon: FaHeart, color: "bg-rose-500" },
   comment: { icon: FaCommentDots, color: "bg-sky-500" },
+  reply: { icon: FaReply, color: "bg-sky-500" },
+  commentLike: { icon: FaHeart, color: "bg-rose-500" },
   group: { icon: HiUserGroup, color: "bg-emerald-500" },
 };
 
